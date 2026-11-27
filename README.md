@@ -24,15 +24,6 @@ npm run typecheck  # проверка типов
 
 Пути в сборке относительные (`base: './'`), поэтому `dist/` работает из любой папки, в том числе на GitHub Pages.
 
-## Публикация на GitHub Pages
-
-1. Создайте репозиторий и загрузите в него эту папку (`koala-theme`) - она и есть корень репозитория.
-   Если назвать репозиторий `<ваш-ник>.github.io`, сайт откроется по адресу `https://<ваш-ник>.github.io`,
-   иначе - `https://<ваш-ник>.github.io/<репозиторий>/`.
-2. В репозитории: Settings → Pages → Build and deployment → Source: **GitHub Actions**.
-3. Каждый push в `main` собирает и публикует сайт (`.github/workflows/pages.yml`).
-
-`node_modules/`, `dist/` и локальная папка `.claude/` в репозиторий не попадают (`.gitignore`).
 
 ## Что умеет
 
