@@ -190,7 +190,7 @@ export function BackgroundPanel() {
             <Slider label="Обесцветить" value={map.grayscale} min={0} max={100} unit="%" onChange={(v) => setMap('grayscale', v)} />
             <Slider label="Сдвиг оттенка" value={map.hue} min={-180} max={180} unit="°" onChange={(v) => setMap('hue', v)} />
             <Slider label="Яркость" value={map.brightness} min={30} max={200} unit="%" onChange={(v) => setMap('brightness', v)} />
-            <Toggle label="Размывать на других страницах" hint="Так делает клиент: чёткая карта только на главной" checked={map.blurPages} onChange={(v) => setMap('blurPages', v)} />
+            <Toggle label="Размывать на других страницах" hint="Так делает клиент: чёткая карта только на главной. С 1.7 клиент ставит там заранее размытую картинку, и галочка действует только в клиенте до 1.7" checked={map.blurPages} onChange={(v) => setMap('blurPages', v)} />
           </>
         )}
       </Group>

@@ -26,7 +26,7 @@ const BTN = '[data-guide="home-power-toggle"]';
 const CONN = `${COL} > div:has(> ${BTN})`;
 // Состояния - по классам кнопки, как в power.ts
 const LIT = `:has(${BTN} > div[class*="border-stroke-power-on"])`;
-const ERR = `:has(${BTN} > div > div > img:nth-child(4).opacity-100)`;
+const ERR = `:has(${BTN} > div > div > img:nth-of-type(3).opacity-100)`;
 /** Плитки главной (generator.ts, TILE) */
 const TILE = 'div.rounded-2xl.border-stroke';
 
@@ -232,7 +232,7 @@ export function providerNameRules(cfg: ThemeConfig, rule: RuleFn, scopes: { sche
   out += rule(`${P} ${H} > span`, [
     `font-size: ${pw.nameSize}px !important`, 'font-weight: 700 !important', 'letter-spacing: 0.01em', 'line-height: 1.25',
     'white-space: nowrap', 'overflow: hidden', 'text-overflow: ellipsis', 'min-width: 0', 'padding: 2px 3px', 'text-shadow: none !important',
-    `font-family: ${fontStack(cfg.fonts.ui || 'system-ui', 'sans', true).replace('"system-ui", ', '')} !important`
+    `font-family: ${fontStack(cfg.fonts.ui || 'system-ui', 'sans').replace('"system-ui", ', '')} !important`
   ]);
   // Логотип - по размеру имени (у клиента 40px при тексте 16px), серый, пока нет подключения
   const logo = px(Math.round(pw.nameSize * 1.5));

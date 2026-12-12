@@ -26,13 +26,21 @@ const P = ':root';
 const BG_FPS = 20, BG_PARTS = 10;
 /** Карточки меню трея: шапка с кнопкой (rounded-xl), режимы (rounded-lg) и группы (rounded-xl) */
 const TRAY_CARDS = `${TRAY} :is(div.rounded-xl, div.rounded-lg[role="radiogroup"]).border-stroke.bg-card\\/50`;
-/** Карта главного окна и меню трея. :where - чтобы вес селектора остался прежним */
+/** Карта картинкой: в меню трея и в главном окне клиента до 1.7. :where - чтобы вес селектора остался прежним */
 const MAP = `${P} :is([data-slot="sidebar-wrapper"], :where(${TRAY})) > img.pointer-events-none`;
-const CARD_BASE = '[data-slot="card"]:not([class*="border-primary/"]):not([class*="bg-amber-500"])';
+/** Обёртка не на главной странице: размытая карта с 1.7 (map-*-soft, встроенная data:) и класс blur-3xl до 1.7 */
+const INNER_PAGE = '[style*="-soft"], [style*="data:image"], :has(> img.blur-3xl)';
+/** Закреплённый сервер: с 1.7 bg-warning/8, до 1.7 bg-amber-500/8 */
+const PIN_CLS = ':is([class*="bg-warning/8"], [class*="bg-amber-500"])';
+const CARD_BASE = `[data-slot="card"]:not([class*="border-primary/"]):not(${PIN_CLS})`;
 const SELECTED = `${P} [data-slot="card"][class*="border-primary/"]`;
-const PINNED = `${P} [data-slot="card"][class*="bg-amber-500"]`;
+const PINNED = `${P} [data-slot="card"]${PIN_CLS}`;
 const PROXY = `${P} ${PROXY_SEL}`;
 const TILE = 'div.rounded-2xl.border-stroke';
+/** Панели с 1.7: группы и карточки-переключатели настроек, список правил, редактор и его боковая панель, «О программе» */
+const PANEL = ':is(div, section, aside).rounded-xl.border-stroke.shadow-sm.backdrop-blur-xl:not([data-slot])';
+/** Выбранный вариант переключателей с 1.7: ползунок режима (боковая панель, меню трея) и Segmented в настройках */
+const SEG_ON = ':is([role="radiogroup"] > span[aria-hidden].bg-card, [role="radiogroup"].inset-ring > [role="radio"][data-state="checked"])';
 /** Тень клиента shadow-sm - к ней добавляется блик по кромке при тенях «Как в клиенте» */
 const APP_SHADOW_SM = '0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)';
 const PROFILE = 'div.rounded-2xl[aria-busy]';
@@ -41,7 +49,8 @@ const POPUPS = ['dialog-content', 'alert-dialog-content', 'dropdown-menu-content
 
 /** 26 букв-регионов U+1F1E6..U+1F1FF: имя сервера начинается с флага */
 const FLAG_TITLES = Array.from({ length: 26 }, (_, i) => `[title^="\\1F1${(0xe6 + i).toString(16).toUpperCase()}"]`);
-const FLAG = `span.flag-emoji:is(${FLAG_TITLES.join(', ')})`;
+/** Название сервера в карточке: <span class="text-sm truncate" title="...">, до 1.7 - ещё и с классом flag-emoji */
+const FLAG = `span.text-sm.truncate:is(${FLAG_TITLES.join(', ')})`;
 
 export const EASE: Record<Exclude<ThemeConfig['motion']['easing'], 'app'>, string> = {
   smooth: 'cubic-bezier(0.22, 1, 0.36, 1)',
@@ -180,9 +189,10 @@ function backgroundRules(cfg: ThemeConfig, scheme: Scheme, scope: string, kfs: R
   const w = `${scope} :is([data-slot="sidebar-wrapper"], :where(${TRAY}))`;
   const tray = `${scope} ${TRAY}`;
   let out = '';
-  if (bg.kind !== 'app') out += rule(w, [`background: ${bg.kind === 'palette' ? pal.background : bg.color} !important`, 'isolation: isolate']);
+  // Только цвет: с 1.7 карта - картинка фона самой обёртки (инлайн-стиль), её показывает и прячет mapRules
+  if (bg.kind !== 'app') out += rule(w, [`background-color: ${bg.kind === 'palette' ? pal.background : bg.color} !important`, 'isolation: isolate']);
   // Тема одной палитры, фон "как в клиенте": в "чужом" режиме клиент красит обёртку в цвет своей схемы
-  else if (cfg.mode !== 'both') out += rule(w, [`background: ${APP_WRAPPER[scheme]} !important`]);
+  else if (cfg.mode !== 'both') out += rule(w, [`background-color: ${APP_WRAPPER[scheme]} !important`]);
 
   const anim = bgAnimation(bg);
   const layer = backgroundLayer(bg, anim === 'flow');
@@ -208,9 +218,9 @@ function backgroundRules(cfg: ThemeConfig, scheme: Scheme, scope: string, kfs: R
       anim !== 'none' && (anim === 'pan' || anim === 'breathe' ? `animation: kt-bg-${anim} ${pace(bg.animSpeed, 'linear', BG_PARTS, BG_FPS)} infinite alternate` : `animation: kt-bg-${anim} ${pace(bg.animSpeed, 'linear', 1, BG_FPS)} infinite`),
       bg.blurPages && 'transition: filter 0.6s ease'
     ]);
-    // На внутренних страницах клиент вешает на карту класс blur-3xl - по нему узнаём, что мы не на главной.
-    // Карта при этом может быть скрыта: класс всё равно переключается
-    if (bg.blurPages) out += rule(`${w}:has(> img.blur-3xl)::before`, [`filter: blur(${bg.blurPagesAmount + (isImage ? bg.imageBlur : 0)}px)`]);
+    // Не на главной: с 1.7 клиент ставит обёртке размытую заранее карту (map-*-soft, маленькую он встраивает
+    // как data:), до 1.7 вешал на картинку карты класс blur-3xl. Карта при этом может быть скрыта: признак остаётся
+    if (bg.blurPages) out += rule(`${w}:is(${INNER_PAGE})::before`, [`filter: blur(${bg.blurPagesAmount + (isImage ? bg.imageBlur : 0)}px)`]);
     out += rule(`${tray}::before`, ['z-index: -10']);
   }
 
@@ -249,9 +259,24 @@ function backgroundRules(cfg: ThemeConfig, scheme: Scheme, scope: string, kfs: R
   return out;
 }
 
+/**
+ * Карта с 1.7 - непрозрачная картинка: океан цвета обёртки клиента и светлые шестиугольники. Фильтр вычитает
+ * цвет океана, остаются одни шестиугольники, и plus-lighter прибавляет их к фону темы - как раньше прозрачная
+ * карта лежала поверх него. Наклон 100/65: при непрозрачности 65% (как у клиента) на его цветах выходит его картинка
+ */
+const MAP_OCEAN: Record<Scheme, string> = { dark: APP_WRAPPER.dark, light: APP_WRAPPER.light };
+function mapIsolateUri(scheme: Scheme): string {
+  const k = 100 / 65;
+  const rgb = parseColor(MAP_OCEAN[scheme])!;
+  const fn = (c: 'R' | 'G' | 'B', v: number) => `<feFunc${c} type='linear' slope='${k.toFixed(3)}' intercept='${(-k * v / 255).toFixed(3)}'/>`;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg'><filter id='m' color-interpolation-filters='sRGB'><feComponentTransfer>${fn('R', rgb.r)}${fn('G', rgb.g)}${fn('B', rgb.b)}</feComponentTransfer></filter></svg>`;
+  return `url("data:image/svg+xml,${svg.replace(/</g, '%3C').replace(/>/g, '%3E')}#m")`;
+}
+
 function mapRules(cfg: ThemeConfig): string {
   const m = cfg.map;
-  if (!m.show) return rule(MAP, ['display: none !important']);
+  const W = `${P} [data-slot="sidebar-wrapper"]`;
+  if (!m.show) return rule(MAP, ['display: none !important']) + rule(W, ['background-image: none !important']);
   const filters: string[] = [];
   if (m.tintPrimary) {
     // Перекраска карты в цвет акцента: sepia даёт оттенок ~40°, дальше поворачиваем к нужному
@@ -264,16 +289,39 @@ function mapRules(cfg: ThemeConfig): string {
   if (m.hue) filters.push(`hue-rotate(${m.hue}deg)`);
   if (m.brightness !== 100) filters.push(`brightness(${m.brightness}%)`);
   const f = filters.join(' ');
-  let out = rule(MAP, [m.opacity !== 65 && `opacity: ${m.opacity / 100} !important`, f && `filter: ${f} !important`]);
+  // До 1.7: прозрачная картинка карты (opacity-65) поверх фона темы
+  const OLD = `${MAP}.opacity-65`;
+  let out = rule(OLD, [m.opacity !== 65 && `opacity: ${m.opacity / 100} !important`, f && `filter: ${f} !important`]);
   // На внутренних страницах клиент размывает карту классом blur-3xl - сохраняем это поведение
-  if (f || !m.blurPages) out += rule(`${MAP}.blur-3xl`, [`filter: ${m.blurPages ? 'blur(64px) ' : ''}${f || 'none'} !important`]);
+  if (f || !m.blurPages) out += rule(`${OLD}.blur-3xl`, [`filter: ${m.blurPages ? 'blur(64px) ' : ''}${f || 'none'} !important`]);
   // Тема с одной палитрой: в "чужом" режиме клиента карта светлая/тёмная не в тон - инвертируем
   if (cfg.mode !== 'both') {
     const wrong = cfg.mode === 'dark' ? 'html:not(.dark)' : 'html.dark';
     const inv = `invert(1) hue-rotate(180deg) ${cfg.mode === 'dark' ? 'brightness(0.75)' : 'brightness(1.25)'}`;
-    const map = `${wrong} :is([data-slot="sidebar-wrapper"], :where(${TRAY})) > img.pointer-events-none`;
+    const map = `${wrong} :is([data-slot="sidebar-wrapper"], :where(${TRAY})) > img.pointer-events-none.opacity-65`;
     out += rule(map, [`filter: ${inv} ${f} !important`]);
     out += rule(`${map}.blur-3xl`, [`filter: ${inv} ${m.blurPages ? 'blur(64px)' : ''} ${f} !important`]);
+  }
+
+  // С 1.7. Фон и карта как у клиента - ничего не меняем. Размытие не на главной клиент делает сам (map-*-soft),
+  // и выключить его нечем
+  const appBg = cfg.mode === 'both' && cfg.background.light.kind === 'app' && cfg.background.dark.kind === 'app';
+  if (appBg && m.opacity === 65 && !f) return out;
+  // Слой карты - ::before панели: она прямой потомок обёртки и берёт её картинку по наследству (inherit).
+  // Слой идёт после ::before обёртки (фон темы) и до её ::after (узор, зерно, частицы), под панелью и страницей
+  // (z-10). Обёртка и панель картинку не рисуют: размер нулевой, а значение для наследования остаётся
+  const LAYER = '[data-slot="sidebar-wrapper"] > [data-slot="sidebar"]::before';
+  out += rule(W, ['background-size: 0 0 !important']);
+  out += rule(`${W} > [data-slot="sidebar"]`, ['background-image: inherit', 'background-size: 0 0']);
+  out += rule(`${P} ${LAYER}`, ['content: ""', 'position: fixed', 'inset: 0', 'z-index: 0', 'pointer-events: none',
+    'background-image: inherit', 'background-size: cover', 'background-position: center', 'background-repeat: no-repeat',
+    'mix-blend-mode: plus-lighter', `opacity: ${m.opacity / 100}`]);
+  // Меню трея: карта - картинка, но тоже непрозрачная (map-*-soft)
+  const TRAY_MAP = `${TRAY} > img.pointer-events-none:not(.opacity-65)`;
+  out += rule(`${P} ${TRAY_MAP}`, ['mix-blend-mode: plus-lighter', `opacity: ${m.opacity / 100}`]);
+  // Океан у тёмной и светлой карты свой: вычитаем цвет той, что сейчас показывает клиент
+  for (const [html, scheme] of [['html.dark', 'dark'], ['html:not(.dark)', 'light']] as const) {
+    out += rule([`${html} ${LAYER}`, `${html} ${TRAY_MAP}`], [`filter: ${mapIsolateUri(scheme)}${f ? ` ${f}` : ''}`]);
   }
   return out;
 }
@@ -316,8 +364,12 @@ function paletteRules(cfg: ThemeConfig, scheme: Scheme, scope: string): string {
     v('muted', p.secondary), v('muted-foreground', p.mutedForeground),
     v('accent', p.accent), v('accent-foreground', p.foreground),
     v('border', p.border), v('input', p.stroke), v('ring', p.primary), v('stroke', p.stroke),
-    v('destructive', p.destructive), v('destructive-foreground', '#ffffff'),
-    v('success', p.success), v('success-foreground', readableOn(p.success)), v('warning', p.warning),
+    v('destructive', p.destructive), v('destructive-foreground', readableOn(p.destructive)),
+    v('success', p.success), v('success-foreground', readableOn(p.success)), v('warning', p.warning), v('warning-foreground', readableOn(p.warning)),
+    '/* С 1.7: подложка вместо стекла (bg-map-panel - пополам с карточкой) и переключатели */',
+    v('map-surface', p.background),
+    v('switch-on', p.primary), v('switch-on-hover', mix(p.primary, p.foreground, 0.15)), v('switch-knob', readableOn(p.primary)),
+    v('switch-knob-shadow', scheme === 'dark' ? 'rgba(0, 0, 0, 0.5)' : 'rgba(0, 0, 0, 0.3)'),
     '/* Кнопка подключения, переключатели, вкладки, стрелки трафика */',
     v('stroke-power-on', p.powerOnStroke), v('gradient-start-power-on', p.powerOnStart), v('gradient-end-power-on', p.powerOnEnd),
     v('stroke-power-off', p.powerOffStroke), v('gradient-start-power-off', p.powerOffStart), v('gradient-end-power-off', p.powerOffEnd),
@@ -822,6 +874,10 @@ function surfaceRules(cfg: ThemeConfig): string {
     // поэтому стекло и зерно свои, как у окон
     out += rule(`${P} ${TRAY_CARDS}`, [`background: ${grain}${fill} !important`, `border-color: ${border} !important`,
       `border-width: ${bw}px !important`, `backdrop-filter: ${blur} !important`]);
+    // Панели настроек и правил - как карточки, но без жидкого стекла: они высокие, а линза и кромка
+    // рассчитаны на карточки до 80px. Стекло - обычное размытие
+    out += rule(`${P} ${PANEL}`, [`background: ${grain}${fill} !important`, `border-color: ${border} !important`,
+      `border-width: ${bw}px !important`, `backdrop-filter: ${glass && s.blur > 0 ? `blur(${s.blur}px) saturate(${s.saturate}%)` : 'none'} !important`]);
     // Подложка раскрытой группы прокси - прозрачнее карточек. --kt-row-k проявляет её при раскрытии (см. ниже)
     out += rule(`${P} div[class*="bg-card/30"]`, [`background: ${rowFade('var(--card)', alpha * 0.5)} !important`,
       `border-color: ${border === 'transparent' ? 'transparent' : rowFade(stroke, Math.min(100, s.borderOpacity))} !important`]);
@@ -848,7 +904,7 @@ function surfaceRules(cfg: ThemeConfig): string {
   // Световая рамка: у каждого скругления своя картинка, а у схем - свои яркости. У выбранного сервера и
   // текущего профиля рамка своего стиля, окна и меню остаются с обычной
   if (edgeLightPct(s) > 0) {
-    const T = `${P} :is(${CARD_BASE}, [data-slot="accordion"])`;
+    const T = `${P} :is(${CARD_BASE}, [data-slot="accordion"], ${PANEL})`;
     out += rule(T, [edgeFrame('--kt-edge', cardRadius(s))]);
     out += rule(`${T}.rounded-lg`, [edgeFrame('--kt-edge-lg', s.radius * 16)]);
     out += rule(`${P} ${TRAY_CARDS}`, [edgeFrame('--kt-edge', cardRadius(s))]);
@@ -933,7 +989,7 @@ function surfaceRules(cfg: ThemeConfig): string {
   // Тени
   if (sh) {
     if (cfg.shadows.cards) {
-      out += rule([`${P} ${CARD_BASE}`, `${P} ${TILE}`, `${P} ${PROFILE}`, `${P} [data-slot="accordion"]`, PINNED], ['box-shadow: var(--kt-shadow-card) !important']);
+      out += rule([`${P} ${CARD_BASE}`, `${P} ${TILE}`, `${P} ${PROFILE}`, `${P} [data-slot="accordion"]`, PINNED, `${P} ${PANEL}`], ['box-shadow: var(--kt-shadow-card) !important']);
       // Подложка раскрытой группы прокси: у последней строки клиент рисует свою тень (shadow-sm), и при
       // «Без тени» она оставалась. Тень темы ей не даём: она легла бы ступенькой только по бокам
       // последней строки. Тени дают карточки серверов внутри
@@ -946,7 +1002,7 @@ function surfaceRules(cfg: ThemeConfig): string {
     // Активная кнопка режима внизу боковой панели (Правила/Глобальный) - как активная вкладка, со своей
     // тенью клиента (shadow-sm), которая иначе оставалась при «Без тени»
     if (cfg.shadows.buttons) out += rule([`${P} [data-slot="button"]:is([data-variant="default"], [data-variant="outline"], [data-variant="destructive"], [data-variant="secondary"])`,
-      `${P} [data-slot="tabs-trigger"][data-state="active"]`, `${P} [data-slot="sidebar-footer"] button[class*="from-gradient-start-power-on/15"]`], ['box-shadow: var(--kt-shadow-btn) !important']);
+      `${P} [data-slot="tabs-trigger"][data-state="active"]`, `${P} [data-slot="sidebar-footer"] button[class*="from-gradient-start-power-on/15"]`, `${P} ${SEG_ON}`], ['box-shadow: var(--kt-shadow-btn) !important']);
   } else if (hasHighlight(s)) {
     // Блик по кромке при тенях «Как в клиенте»: раньше он рисовался только вместе с тенями темы и при
     // тенях клиента молча пропадал. У карточек он идёт одним списком с их тенью клиента (shadow-sm)
@@ -1034,7 +1090,8 @@ function surfaceRules(cfg: ThemeConfig): string {
   // Переключатель режима внизу панели (Правила/Глобальный) - отдельное окошко со своими фоном и рамкой
   // (bg-card/50 border-stroke), их не меняла ни одна настройка. Повторяет фон панели, а при панели
   // «Как в клиенте» - карточки: толщину, цвет и заметность рамки
-  const SW = `${P} [data-slot="sidebar-footer"] div.rounded-lg.border-stroke.backdrop-blur-xl`;
+  // С 1.7 - radiogroup с ползунком (bg-foreground/5), до 1.7 - стекло (backdrop-blur-xl)
+  const SW = `${P} [data-slot="sidebar-footer"] div.rounded-lg.border-stroke:is(.backdrop-blur-xl, [role="radiogroup"])`;
   const sw = s.sidebar === 'app' || s.sidebar === 'cards' ? (s.custom ? 'cards' : 'app') : s.sidebar;
   if (sw === 'cards') out += rule(SW, [`background: ${grain}${fill} !important`, `border-color: ${border} !important`, `border-width: ${bw}px !important`, `backdrop-filter: ${blur} !important`, edgeLightPct(s) > 0 && edgeFrame('--kt-edge-lg', s.radius * 16)]);
   if (sw === 'glass') out += rule(SW, [`background: ${glassGrain}${glassFill} !important`, `border-color: ${border} !important`, `backdrop-filter: ${glassBlur} !important`, edgeLightPct(s) > 0 && edgeFrame('--kt-edge-lg', s.radius * 16)]);
@@ -1598,11 +1655,11 @@ function fontRules(cfg: ThemeConfig): string {
     f.smoothing && '-webkit-font-smoothing: antialiased',
     f.smoothing && 'text-rendering: optimizeLegibility'
   ]);
-  // Названия серверов (.flag-emoji) клиент рисует своим набором шрифтов - подменяем, сохраняя twemoji для флагов
-  if (f.ui) out += rule(`${P} .flag-emoji`, [`font-family: ${fontStack(f.ui, 'sans', true)}`]);
-  // Фикс флагов: у описания сервера и других текстов карточки нет класса flag-emoji, и в Windows
-  // флаги в них показываются буквами (NL, DE). Добавляем им шрифт twemoji в конец набора
-  if (f.flagFix) out += rule(`${P} [data-slot="card"] :is(p, span, div):not(:has(*)):not(.flag-emoji):not([data-slot="button"] *)`, [`font-family: ${fontStack(f.ui || 'system-ui', 'sans', true).replace('"system-ui", ', '')} !important`]);
+  // Клиент до 1.7 рисовал названия серверов своим набором шрифтов (.flag-emoji) - подменяем на шрифт темы
+  if (f.ui) out += rule(`${P} .flag-emoji`, [`font-family: ${fontStack(f.ui, 'sans')}`]);
+  // Фикс флагов для клиента до 1.7: twemoji был только у .flag-emoji, и в Windows флаги в описании сервера
+  // и других текстах карточки показывались буквами (NL, DE). С 1.7 twemoji в общем наборе шрифтов клиента
+  if (f.flagFix) out += rule(`${P} [data-slot="card"] :is(p, span, div):not(:has(*)):not(.flag-emoji):not([data-slot="button"] *)`, [`font-family: ${fontStack(f.ui || 'system-ui', 'sans').replace('"system-ui", ', '')} !important`]);
   out += rule(`${P} :is(.title, h1, h2, h3, h4, [data-slot="dialog-title"], [data-slot="card-title"], .inline-grid.uppercase)`, [
     f.heading && `font-family: ${fontStack(f.heading, 'sans')}`,
     f.headingWeight !== 600 && `font-weight: ${f.headingWeight}`
@@ -1634,7 +1691,7 @@ function fontRules(cfg: ThemeConfig): string {
       // С clip строка во flex-ряду перестаёт сжиматься уже текста (в отличие от hidden), и длинное имя
       // уезжало под кнопку пинга без многоточия. Возвращаем сжатие, не трогая заданные клиентом min-w-*
       out += rule(`${LINE}:not([class*="min-w-"])`, ['min-width: 0']);
-      // Подробности узла «одна строка» и «скрыто» (настройки группы в клиенте): имя сервера лежит в
+      // Клиент до 1.7, подробности узла «одна строка» и «скрыто» (настройки группы): имя сервера лежит в
       // flex-ряду, который сам обрезается (flex text-ellipsis overflow-hidden whitespace-nowrap), и тень
       // срезалась уже по нему. В ряду только имя с многоточием и короткий тип - выпускаем тень и тут
       const ROW_LINE = `${P} .flex.text-ellipsis.overflow-hidden.whitespace-nowrap`;
@@ -1661,8 +1718,8 @@ const TEXT_TARGETS: Record<TextShadowTarget, string> = {
   timer: 'div.inline-flex.font-bold.tabular-nums',
   // Скорость - в строках-подписях (text-muted-foreground): тень у самих чисел, а не у строки
   speed: '.gap-4.tabular-nums span',
-  servers: `${PROXY_SEL} .flag-emoji.truncate, div.flag-emoji.truncate.max-w-52`,
-  groups: '.flag-emoji.font-semibold.truncate',
+  servers: `${PROXY_SEL} span.text-sm.truncate[title], div.text-sm.truncate.max-w-52`,
+  groups: '[data-slot="card"].isolate span.font-semibold.truncate',
   menu: '[data-slot="sidebar-menu-button"] > span',
   ping: `${PROXY_SEL} [data-slot="button"] > span > span`,
   // Подписи и кнопки не задевают скорость (она в строке-подписи) и пинг (он на кнопке проверки): у них свои места
@@ -1722,7 +1779,7 @@ function extrasRules(cfg: ThemeConfig): string {
   if (e.statusColor) {
     // Надпись состояния - соседний блок перед кнопкой подключения
     out += rule(`${P} div:has(+ [data-guide="home-power-toggle"] > div[class*="border-stroke-power-on"]) .uppercase`, ['color: var(--stroke-power-on) !important', 'text-shadow: 0 0 18px color-mix(in srgb, var(--stroke-power-on) 45%, transparent)']);
-    out += rule(`${P} div:has(+ [data-guide="home-power-toggle"] > div > div > img:nth-child(4).opacity-100) .uppercase`, ['color: var(--destructive) !important']);
+    out += rule(`${P} div:has(+ [data-guide="home-power-toggle"] > div > div > img:nth-of-type(3).opacity-100) .uppercase`, ['color: var(--destructive) !important']);
   }
   // Меню профиля узнаём по значку «Редактировать правила» (list-tree): в других меню клиента его нет. Без
   // «Главной страницы» и «Поддержки» разделитель перед «Удалить» остался бы первой строкой меню
@@ -1831,11 +1888,11 @@ export function generateCSS(cfg: ThemeConfig, opts: GenerateOptions = {}): strin
   let bgCss = '';
   for (const { scheme, sel } of schemeScopes(cfg.mode)) bgCss += backgroundRules(cfg, scheme, sel, kfs);
   css += section(++n, 'Фон окна', 'Корневой контейнер [data-slot="sidebar-wrapper"]. Клиент задаёт ему цвет инлайн-стилем,\nпоэтому нужен !important. ::before - градиент или картинка, ::after - частицы, узор, зерно, виньетка', bgCss);
-  css += section(++n, 'Карта на фоне', 'Картинка map_darktheme / map_lighttheme из App.tsx', mapRules(cfg));
+  css += section(++n, 'Карта на фоне', 'App.tsx: с 1.7 - картинка фона обёртки (map-dark / map-light, не на главной - map-*-soft),\nдо 1.7 - отдельная картинка <img> поверх фона. В меню трея - <img>', mapRules(cfg));
   css += section(++n, 'Поверхности', 'Карточки, плитки главной, боковая панель, окна, меню, выбранный сервер, кнопки, тени', surfaceRules(cfg));
   css += section(++n, 'Кнопка подключения', 'pages/home.tsx, data-guide="home-power-toggle". Состояния определяются по классам круга и видимой иконке', powerRules(cfg, rule, glassLook(cfg.surfaces)));
   if (cfg.power.providerName) css += section(++n, 'Имя провайдера', 'Шапка карточки профиля (data-guide="home-profile-header") переезжает к кнопке подключения\nвместо надписи «Отключено» / «Подключено»' + (cfg.power.nameLook === 'app' ? '' : '. Вид букв - SVG-фильтр по их форме'), providerNameRules(cfg, rule, schemeScopes(cfg.mode), glassLook(cfg.surfaces)));
-  css += section(++n, 'Флаги серверов', 'Название сервера - <span class="flag-emoji" title="...">. Правила срабатывают, только если\nназвание начинается с флага (буквы-регионы U+1F1E6...U+1F1FF)', flagRules(cfg));
+  css += section(++n, 'Флаги серверов', 'Название сервера - <span class="text-sm truncate" title="...">. Правила срабатывают, только если\nназвание начинается с флага (буквы-регионы U+1F1E6...U+1F1FF)', flagRules(cfg));
 
   const div = dividerRules(cfg, rule);
   if (div.css) css += section(++n, 'Разделители', 'Горизонтальные полосы (Separator: настройки, правила, логи, окна) и вертикальные на главной', div.css);

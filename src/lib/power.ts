@@ -1,10 +1,12 @@
 // Кнопка подключения (pages/home.tsx, data-guide="home-power-toggle").
 //
 // Разметка: <button> → <div> (круг 128px, классы состояния) → <div class="relative size-16">
-// → [svg-спиннер, img пауза, img питание, img ошибка]. Состояние определяется по классам:
+// → [svg-спиннер, img пауза, img питание, img ошибка]. С 1.7 спиннер есть только во время подключения,
+// до 1.7 он стоял всегда и прятался классом opacity-0 - поэтому иконки считаем по типу (img:nth-of-type),
+// а не по порядку. Состояние определяется по классам:
 //   подключено - у круга класс border-stroke-power-on;
-//   подключение - у спиннера класс opacity-100;
-//   ошибка - у 4-й иконки (alert) класс opacity-100.
+//   подключение - есть спиннер без opacity-0;
+//   ошибка - у 3-й картинки (alert) класс opacity-100.
 //
 // Слои, которые использует тема:
 //   button::after        - подсветка позади кнопки (общая для всех стилей)
@@ -25,8 +27,8 @@ const C = `${B} > div`;
 const I = `${B} > div > div`;
 const ICONS = `${I} > :is(img, svg)`;
 const ON_HAS = ':has(> div[class*="border-stroke-power-on"])';
-const LOAD_HAS = ':has(svg[role="status"].opacity-100)';
-const ERR_HAS = ':has(> div > div > img:nth-child(4).opacity-100)';
+const LOAD_HAS = ':has(svg[role="status"]:not(.opacity-0))';
+const ERR_HAS = ':has(> div > div > img:nth-of-type(3).opacity-100)';
 const ON = `${B}${ON_HAS}`;
 const LOAD = `${B}${LOAD_HAS}`;
 const ERR = `${B}${ERR_HAS}`;
@@ -65,7 +67,7 @@ function movingWhen(pw: ThemeConfig['power']): string | null {
   if (!pw.animate) return null;
   const btn = '[data-guide="home-power-toggle"]';
   if (MOVING_ALWAYS.includes(pw.style) || (pw.idle !== 'none' && pw.style !== 'sphere')) return `:root:has(${btn})`;
-  if (MOVING_ON.includes(pw.style) || orbToggle(pw) || (pw.glowPulse && pw.glow > 0)) return `:root:has(${btn} > div[class*="border-stroke-power-on"], ${btn} svg[role="status"].opacity-100)`;
+  if (MOVING_ON.includes(pw.style) || orbToggle(pw) || (pw.glowPulse && pw.glow > 0)) return `:root:has(${btn} > div[class*="border-stroke-power-on"], ${btn} svg[role="status"]:not(.opacity-0))`;
   return null;
 }
 
@@ -325,9 +327,9 @@ export function powerRules(cfg: ThemeConfig, baseRule: RuleFn, glass: GlassLook)
       for (const { scheme, sel } of bakeScopes(cfg)) {
         const p = cfg.palette[scheme];
         const c = pw.icon === 'foreground' ? p.foreground : pw.icon === 'primary' ? p.primary : pw.icon === 'power' ? p.powerOnStart : pw.iconCustom;
-        out += rule(scoped(sel, `${I} > img:nth-child(2)`), [`content: ${POWER_ICONS.pause(c)}`]);
-        out += rule(scoped(sel, `${I} > img:nth-child(3)`), [`content: ${POWER_ICONS.power(c)}`]);
-        out += rule(scoped(sel, `${I} > img:nth-child(4)`), [`content: ${POWER_ICONS.alert(c)}`]);
+        out += rule(scoped(sel, `${I} > img:nth-of-type(1)`), [`content: ${POWER_ICONS.pause(c)}`]);
+        out += rule(scoped(sel, `${I} > img:nth-of-type(2)`), [`content: ${POWER_ICONS.power(c)}`]);
+        out += rule(scoped(sel, `${I} > img:nth-of-type(3)`), [`content: ${POWER_ICONS.alert(c)}`]);
         out += rule(scoped(sel, `${I} > svg`), [`color: ${c} !important`]);
       }
     }
@@ -375,7 +377,7 @@ export function powerRules(cfg: ThemeConfig, baseRule: RuleFn, glass: GlassLook)
     out += rule(`${ERR} > div > div`, ['box-shadow: inset 0 0 14px color-mix(in srgb, var(--destructive) 75%, transparent), 0 0 12px color-mix(in srgb, var(--destructive) 35%, transparent)']);
     out += rule([`${ERR} > div > div::before`, `${ERR} > div > div::after`], ['opacity: 0']);
     // Состояние видно по ленте, значки питания и паузы и спиннер не нужны. Знак ошибки остаётся
-    out += rule([`${I} > svg`, `${I} > img:nth-child(2)`, `${I} > img:nth-child(3)`], ['visibility: hidden']);
+    out += rule([`${I} > svg`, `${I} > img:nth-of-type(1)`, `${I} > img:nth-of-type(2)`], ['visibility: hidden']);
   };
 
   /* ---------- Стили ---------- */
@@ -537,7 +539,7 @@ export function powerRules(cfg: ThemeConfig, baseRule: RuleFn, glass: GlassLook)
       out += rule(C, ['position: relative', 'border: 0 !important', 'background: transparent !important', 'backdrop-filter: none !important', 'box-shadow: 0 14px 30px rgba(0, 0, 0, 0.4) !important']);
       out += rule(I, ['width: 100% !important', 'height: 100% !important']);
       orbLook(8.5, 1, 48, 1);
-      out += rule(`${I} > img:nth-child(4)`, ['inset: 26% !important', 'width: 48% !important', 'height: 48% !important']);
+      out += rule(`${I} > img:nth-of-type(3)`, ['inset: 26% !important', 'width: 48% !important', 'height: 48% !important']);
       break;
 
     case 'rocket': {
@@ -774,12 +776,12 @@ export function powerRules(cfg: ThemeConfig, baseRule: RuleFn, glass: GlassLook)
       out += rule(`${LOAD} > div > div`, [`transform: ${shift(0)}`]);
       out += rule(ICONS, ['inset: 22% !important', 'width: 56% !important', 'height: 56% !important']);
       // Без значка на ручке остаются только спиннер подключения и знак ошибки
-      if (!pw.toggleIcon) out += rule([`${I} > img:nth-child(2)`, `${I} > img:nth-child(3)`], ['visibility: hidden']);
+      if (!pw.toggleIcon) out += rule([`${I} > img:nth-of-type(1)`, `${I} > img:nth-of-type(2)`], ['visibility: hidden']);
       for (const { scheme, sel } of bakeScopes(cfg)) {
         const p = cfg.palette[scheme];
-        out += rule(scoped(sel, `${I} > img:nth-child(2)`), [`content: ${POWER_ICONS.pause(glassy ? '#ffffff' : mix(p.powerOnEnd, '#000000', 0.15))}`]);
-        out += rule(scoped(sel, `${I} > img:nth-child(3)`), [`content: ${POWER_ICONS.power(glassy ? '#ffffff' : mix(p.powerOffEnd, '#000000', 0.1))}`]);
-        out += rule(scoped(sel, `${I} > img:nth-child(4)`), [`content: ${POWER_ICONS.alert(glassy ? '#ffffff' : p.destructive)}`]);
+        out += rule(scoped(sel, `${I} > img:nth-of-type(1)`), [`content: ${POWER_ICONS.pause(glassy ? '#ffffff' : mix(p.powerOnEnd, '#000000', 0.15))}`]);
+        out += rule(scoped(sel, `${I} > img:nth-of-type(2)`), [`content: ${POWER_ICONS.power(glassy ? '#ffffff' : mix(p.powerOffEnd, '#000000', 0.1))}`]);
+        out += rule(scoped(sel, `${I} > img:nth-of-type(3)`), [`content: ${POWER_ICONS.alert(glassy ? '#ffffff' : p.destructive)}`]);
         out += rule(scoped(sel, `${I} > svg`), [`color: ${glassy ? '#ffffff' : p.powerOffEnd} !important`]);
       }
       break;
@@ -821,10 +823,10 @@ export function powerRules(cfg: ThemeConfig, baseRule: RuleFn, glass: GlassLook)
       out += rule(`${LOAD} > div > div`, ['transform: translateX(0)']);
       out += rule(`${ERR} > div`, ['border-color: var(--destructive) !important']);
       // Значки питания и паузы не нужны - видно по солнцу и луне. Спиннер и знак ошибки - на ручке
-      out += rule([`${I} > img:nth-child(2)`, `${I} > img:nth-child(3)`], ['visibility: hidden']);
+      out += rule([`${I} > img:nth-of-type(1)`, `${I} > img:nth-of-type(2)`], ['visibility: hidden']);
       out += rule(ICONS, ['inset: 22% !important', 'width: 56% !important', 'height: 56% !important']);
       out += rule(`${I} > svg`, ['color: #24324f !important']);
-      out += rule(`${I} > img:nth-child(4)`, [`content: ${POWER_ICONS.alert('#d63b3b')}`]);
+      out += rule(`${I} > img:nth-of-type(3)`, [`content: ${POWER_ICONS.alert('#d63b3b')}`]);
       break;
     }
   }

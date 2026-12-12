@@ -160,7 +160,7 @@ export function FontsPanel() {
         <Toggle label="Цифры одинаковой ширины" hint="Скорость и пинг не «прыгают» при обновлении" checked={f.tabular} onChange={(v) => set('fonts', 'tabular', v)} />
         <Toggle label="Заголовок страницы капсом" checked={f.uppercaseTitles} onChange={(v) => set('fonts', 'uppercaseTitles', v)} />
         <Toggle label="Сглаживание шрифтов" checked={f.smoothing} onChange={(v) => set('fonts', 'smoothing', v as Fonts['smoothing'])} />
-        <Toggle label="Фикс флагов в описании сервера" hint="В Windows флаги в описании сервера и других текстах карточки без класса flag-emoji показываются буквами (NL, DE). Галочка подключает к ним шрифт twemoji, как у названий серверов" checked={f.flagFix} onChange={(v) => set('fonts', 'flagFix', v)} />
+        <Toggle label="Фикс флагов в описании сервера" hint="Нужен только клиенту до 1.7: в Windows флаги в описании сервера и других текстах карточки там показываются буквами (NL, DE). С 1.7 клиент сам рисует флаги во всех текстах" checked={f.flagFix} onChange={(v) => set('fonts', 'flagFix', v)} />
       </Group>
 
       <TextShadowGroup scheme={scheme} />

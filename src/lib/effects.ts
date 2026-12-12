@@ -19,8 +19,8 @@ export const PROXY_SEL = '[data-slot="card"].cursor-pointer.overflow-hidden:not(
  * У него своя обёртка с картой вместо [data-slot="sidebar-wrapper"]: фон, карта и стекло темы дописаны и ей
  */
 export const TRAY = 'div.bg-app-bg.isolate';
-/** Строка сервера в меню трея: две кнопки рядом - выбора и проверки задержки */
-const TRAY_ROW = `${P} ${TRAY} div.flex.overflow-hidden.rounded-lg.border.text-xs`;
+/** Строка сервера в меню трея: две кнопки рядом - выбора и проверки задержки. С 1.7 - text-[13px], до 1.7 - text-xs */
+const TRAY_ROW = `${P} ${TRAY} div.flex.overflow-hidden.rounded-lg.border:is(.text-xs, [class*="text-[13px]"])`;
 const SELECTED = `${P} [data-slot="card"][class*="border-primary/"]`;
 const POWER_ON = '[data-guide="home-power-toggle"] > div[class*="border-stroke-power-on"]';
 

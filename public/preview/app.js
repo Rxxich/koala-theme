@@ -51,7 +51,8 @@
     globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>',
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
-    plus: '<path d="M12 5v14M5 12h14"/>'
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>'
   };
 
   /* ---------- Состояние ---------- */
@@ -60,6 +61,7 @@
     dark: true,
     power: 'off',
     sidebar: false,
+    mode: 'rule',
     connectedAt: 0,
     profile: 0,
     selected: { g0: 0, g1: 2, g2: 1, g3: 0 },
@@ -79,24 +81,31 @@
     const sb = $('sb');
     sb.dataset.state = expanded ? 'expanded' : 'collapsed';
     sb.dataset.collapsible = expanded ? '' : 'icon';
-    $('modeSw').classList.toggle('flex-col', !expanded);
-    $('modeSw').classList.toggle('w-full', expanded);
-    $('modeSw').querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('flex-1', expanded));
+    renderModeSw();
     $('sbToggleIcon').innerHTML = `<path d="${expanded ? SB_COLLAPSED : SB_EXPANDED}"/>`;
     $('sbToggle').dataset.tip = expanded ? 'Скрыть панель' : 'Показать панель';
     hideTip();
     emit('sidebar', expanded);
   }
   $('sbToggle').onclick = () => setSidebar(!state.sidebar);
-  document.querySelectorAll('.mode-btn').forEach((btn) => btn.onclick = () => {
-    document.querySelectorAll('.mode-btn').forEach((b) => {
-      const on = b === btn;
-      b.className = b.className
-        .replace(/ ?bg-gradient-to-br from-gradient-start-power-on\/15 to-gradient-end-power-on\/15 border-stroke-power-on\/50 text-foreground shadow-sm| ?border-transparent text-muted-foreground hover:text-foreground/g, '')
-        + (on ? ' bg-gradient-to-br from-gradient-start-power-on/15 to-gradient-end-power-on/15 border-stroke-power-on/50 text-foreground shadow-sm' : ' border-transparent text-muted-foreground hover:text-foreground');
-    });
-    toast(btn.dataset.mode === 'rule' ? 'Режим: по правилам' : 'Режим: глобальный', 'info');
+  /* Режим внизу панели (components/sider/outbound-mode-switcher.tsx, с 1.7): ползунок под выбранным
+     режимом. Свёрнутая панель - кнопки-значки столбиком, развёрнутая - плитки со значком над подписью */
+  function renderModeSw() {
+    const icon = !state.sidebar, g = state.mode === 'global';
+    const sw = $('modeSw');
+    sw.className = `grid rounded-lg border border-stroke bg-foreground/5 p-1 transition-opacity duration-150 ${icon ? 'grid-rows-2' : 'w-full grid-cols-2'} opacity-100`;
+    const modes = [['rule', LUCIDE.route, 'По правилам'], ['global', LUCIDE.globe, 'Глобальный']];
+    sw.innerHTML = `<span aria-hidden="true" class="col-start-1 row-start-1 rounded-md border border-stroke bg-card shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none${g ? (icon ? ' translate-y-full' : ' translate-x-full') : ''}"></span>`
+      + modes.map(([key, d, label], i) => `<button type="button" role="radio" data-mode="${key}" aria-checked="${state.mode === key}"${icon ? ` aria-label="${label}" data-tip="${label}" data-tip-side="right"` : ''} class="relative flex min-w-0 cursor-pointer items-center justify-center rounded-md font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 ${icon ? `col-start-1 size-8 ${i === 0 ? 'row-start-1' : 'row-start-2'}` : `row-start-1 h-10 flex-col gap-1 px-1 text-xs leading-none ${i === 0 ? 'col-start-1' : 'col-start-2'}`} ${state.mode === key ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}">${svg(d, 'size-4 shrink-0')}${icon ? '' : `<span class="max-w-full truncate">${label}</span>`}</button>`).join('');
+  }
+  $('modeSw').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mode]');
+    if (!b || b.dataset.mode === state.mode) return;
+    state.mode = b.dataset.mode;
+    renderModeSw();
+    toast(state.mode === 'rule' ? 'Режим: по правилам' : 'Режим: глобальный', 'info');
   });
+  renderModeSw();
 
   /* ---------- Страницы ---------- */
   function go(page) {
@@ -106,8 +115,9 @@
     document.querySelectorAll('[data-page-link]').forEach((b) => b.dataset.active = String(b.dataset.pageLink === page));
     $('pageTitle').textContent = PAGES[page];
     $('hdrNew').style.display = page === 'profiles' ? '' : 'none';
-    // На всех страницах, кроме главной, карта на фоне размыта (App.tsx)
-    $('map').classList.toggle('blur-3xl', page !== 'home');
+    $('hdrAction').style.display = page === 'rules' ? 'none' : '';
+    rulesHeader();
+    setMap();
     $('content').scrollTop = 0;
     // Список прокси прокручивается сам; в клиенте страница монтируется заново и начинает с начала
     document.querySelectorAll('[data-virtuoso-scroller]').forEach((s) => { s.scrollTop = 0; });
@@ -131,6 +141,13 @@
     cur.style.display = '';
   }
 
+  /* Карта - картинка фона обёртки (App.tsx). Не на главной - заранее размытая map-*-soft: размывать
+     окно целиком клиенту дорого */
+  function setMap() {
+    const name = `map-${state.dark ? 'dark' : 'light'}${state.page === 'home' ? '' : '-soft'}.webp`;
+    $('wrapper').style.backgroundImage = `url("${name}")`;
+  }
+
   /* ---------- Тема клиента: тёмная / светлая ---------- */
   function setDark(dark) {
     state.dark = dark;
@@ -138,9 +155,9 @@
     html.style.colorScheme = dark ? 'dark' : 'light';
     // App.tsx задаёт цвет обёртки инлайн-стилем и меняет картинку карты
     $('wrapper').style.backgroundColor = dark ? '#080F16' : '#C5D4F1';
-    $('map').src = dark ? 'map-dark.svg' : 'map-light.svg';
+    setMap();
     document.querySelectorAll('[data-theme-tab]').forEach((t) => {
-      t.dataset.state = (t.dataset.themeTab === (dark ? 'dark' : 'light')) ? 'active' : 'inactive';
+      t.dataset.state = (t.dataset.themeTab === (dark ? 'dark' : 'light')) ? 'checked' : 'unchecked';
     });
     document.querySelectorAll('[data-sonner-toaster]').forEach((t) => t.dataset.theme = dark ? 'dark' : 'light');
     emit('dark', dark);
@@ -154,9 +171,12 @@
     const c = $('powerCircle'), on = s === 'on';
     c.className = c.className.replace(/from-gradient-start-power-\w+\/\d+ to-gradient-end-power-\w+\/\d+ border-stroke-power-\w+/,
       on ? 'from-gradient-start-power-on/60 to-gradient-end-power-on/60 border-stroke-power-on' : 'from-gradient-start-power-off/50 to-gradient-end-power-off/50 border-stroke-power-off');
-    const kids = c.querySelector('.relative').children;
-    const vis = [s === 'loading', s === 'on', s === 'off', s === 'error'];
-    [...kids].forEach((k, i) => {
+    // С 1.7 спиннер есть только во время подключения (pages/home.tsx), иконки - пауза, питание, ошибка
+    const box = c.querySelector('.relative');
+    box.querySelector('svg[role=status]')?.remove();
+    if (s === 'loading') box.insertAdjacentHTML('afterbegin', '<svg role="status" aria-label="Loading" class="size-4 animate-spin absolute inset-0 m-auto size-16 text-[#FAFAFA]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>');
+    const vis = [s === 'on', s === 'off', s === 'error'];
+    [...box.querySelectorAll('img')].forEach((k, i) => {
       k.classList.toggle('opacity-100', vis[i]); k.classList.toggle('scale-100', vis[i]);
       k.classList.toggle('opacity-0', !vis[i]); k.classList.toggle('scale-90', !vis[i]);
     });
@@ -219,7 +239,7 @@
       const remote = !!p.updated;
       const foot = remote ? `<span>Обновлено: ${p.updated}</span><span class="flex items-center gap-1">${clock}${p.every}</span>` : '<span>Локальный профиль</span>';
       return `<div class="relative col-span-1"><div role="button" tabindex="0" aria-selected="${act}" aria-busy="false" data-profile="${i}" class="group relative rounded-2xl backdrop-blur-3xl border px-4 pt-3 pb-2 cursor-pointer transition-all duration-200 ${act ? 'border-stroke-profile-active bg-profile-active hover:bg-profile-active/90' : 'border-stroke-profile-inactive bg-profile-inactive hover:bg-accent/60'}"><div class="w-full h-full">
-        <div class="flex items-center gap-2">${p.logo ? `<img src="${p.logo}" alt="" class="size-7 rounded-full object-cover shrink-0">` : ''}<h3 class="text-sm font-semibold truncate flex-1 leading-tight">${esc(p.name)}</h3><div class="shrink-0 -mr-1 flex items-center">${remote ? `<button data-act="refresh-profile" data-slot="button" data-variant="ghost" data-size="icon-sm" class="inline-flex items-center justify-center rounded-lg transition-all hover:bg-accent/50 text-foreground size-8 p-1 bg-clip-content cursor-pointer">${svg(LUCIDE.refresh, 'text-base text-muted-foreground size-4')}</button>` : ''}<button data-menu="profile" data-slot="button" data-variant="ghost" data-size="icon-sm" class="inline-flex items-center justify-center rounded-lg transition-all hover:bg-accent/50 text-foreground size-8 p-1 bg-clip-content cursor-pointer">${svg(LUCIDE.dots, 'text-base text-muted-foreground size-4')}</button></div></div>
+        <div class="flex items-center gap-2">${p.logo ? `<img src="${p.logo}" alt="" class="size-7 rounded-full object-cover shrink-0">` : ''}<div class="flex items-center gap-1 flex-1 min-w-0"><h3 title="${esc(p.name)}" class="text-sm font-semibold truncate leading-tight">${esc(p.name)}</h3></div><div class="shrink-0 -mr-1 flex items-center">${remote ? `<button data-act="refresh-profile" data-slot="button" data-variant="ghost" data-size="icon-sm" class="inline-flex items-center justify-center rounded-lg transition-all hover:bg-accent/50 text-foreground size-8 p-1 bg-clip-content cursor-pointer">${svg(LUCIDE.refresh, 'text-base text-muted-foreground size-4')}</button>` : ''}<button data-menu="profile" data-slot="button" data-variant="ghost" data-size="icon-sm" class="inline-flex items-center justify-center rounded-lg transition-all hover:bg-accent/50 text-foreground size-8 p-1 bg-clip-content cursor-pointer">${svg(LUCIDE.dots, 'text-base text-muted-foreground size-4')}</button></div></div>
         <div class="grid grid-cols-2 mt-2"><div class="pr-3 border-r border-foreground/10 justify-items-center"><div class="text-[11px] text-muted-foreground">Трафика осталось:</div><div class="text-sm font-bold mt-0.5 leading-tight">${p.traffic}</div></div><div class="pl-3 justify-items-center"><div class="text-[11px] text-muted-foreground">Дней осталось:</div><div class="text-sm font-bold mt-0.5 leading-tight">${p.days}</div></div></div>
         <div class="border-t border-foreground/10 mt-3 pt-2 flex items-center justify-between text-[11px] text-muted-foreground">${foot}</div>
       </div></div></div>`;
@@ -280,8 +300,8 @@
   ];
   /* Цвет значка и бейджа по типу группы - как groupTypeColor в pages/proxies.tsx */
   const TYPE_COLOR = {
-    Selector: 'border-blue-500/40 bg-blue-500/8 text-blue-600 dark:text-blue-400 dark:border-blue-400/40',
-    URLTest: 'border-emerald-500/40 bg-emerald-500/8 text-emerald-600 dark:text-emerald-400 dark:border-emerald-400/40'
+    Selector: 'border-blue-500/40 bg-blue-500/8 text-blue-800 dark:text-blue-300 dark:border-blue-400/40',
+    URLTest: 'border-emerald-500/40 bg-emerald-500/8 text-emerald-800 dark:text-emerald-300 dark:border-emerald-400/40'
   };
   /* Картинки групп, как их присылают провайдеры (поле icon группы): логотипы без своего фона */
   const GROUP_IMG = {
@@ -309,7 +329,7 @@
     const [name, type, d0] = p;
     const d = state.delays[g.id + i] ?? d0;
     const tone = TONES[state.selected[g.id] === i ? 'sel' : 'off'];
-    return `<div data-slot="card" data-proxy="${g.id}:${i}" class="text-card-foreground flex flex-col gap-6 rounded-xl border shadow-sm w-full gap-0 py-0 rounded-lg cursor-pointer transition-all duration-150 relative overflow-hidden ${tone}"><div data-slot="card-content" class="pl-4 pr-4 py-2"><div class="flex gap-1"><div class="flex flex-col gap-0 flex-1 min-w-0"><div class="flex items-center gap-1.5"><span class="flag-emoji text-sm truncate" title="${esc(name)}">${esc(name)}</span></div><div class="text-[11px] text-muted-foreground leading-none mt-0.5"><span>${type}</span></div></div><div class="flex items-center justify-center gap-0.5 shrink-0"><button data-delay="${g.id}:${i}" data-slot="button" data-variant="ghost" data-size="default" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm transition-all hover:bg-accent/50 text-foreground h-7 w-8 min-w-8 px-0 text-xs font-medium cursor-pointer"><span class="relative inline-flex items-center justify-center w-full"><span class="${delayCls(d)}">${delayText(d)}</span></span></button></div></div></div></div>`;
+    return `<div data-slot="card" data-proxy="${g.id}:${i}" class="text-card-foreground flex flex-col gap-6 rounded-xl border shadow-sm w-full gap-0 py-0 rounded-lg cursor-pointer transition-all duration-150 relative overflow-hidden ${tone}"><div data-slot="card-content" class="pl-4 pr-4 py-2"><div class="flex gap-1"><div class="flex flex-col gap-0 flex-1 min-w-0"><div class="flex items-center gap-1.5"><span class="text-sm truncate" title="${esc(name)}">${esc(name)}</span></div><div class="text-[11px] text-muted-foreground leading-none mt-0.5"><span>${type}</span></div></div><div class="flex items-center justify-center gap-0.5 shrink-0"><button data-delay="${g.id}:${i}" data-slot="button" data-variant="ghost" data-size="default" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm transition-all hover:bg-accent/50 text-foreground h-7 w-8 min-w-8 px-0 text-xs font-medium cursor-pointer"><span class="relative inline-flex items-center justify-center w-full"><span class="${delayCls(d)}">${delayText(d)}</span></span></button></div></div></div></div>`;
   }
 
   // Кнопки в шапке раскрытой группы
@@ -321,8 +341,8 @@
     return `<div data-index="0" data-item-index="${gi}" style="overflow-anchor: none;"><div class="w-full px-2 pb-2"><div data-slot="card" data-group="${g.id}" ${gi === 0 ? 'data-guide="proxies-first-group"' : ''} data-guide-open="${open}" class="text-card-foreground flex flex-col gap-6 rounded-xl border shadow-sm w-full relative isolate bg-card/50 backdrop-blur-3xl cursor-pointer py-0 transition-all duration-200 hover:bg-card/65 ${open ? 'z-10 shadow-md' : 'hover:shadow-sm'}">
         <div data-slot="card-content" class="w-full px-4 py-3"><div class="flex justify-between items-center"><div class="flex items-center gap-3 min-w-0 flex-1">
           ${groupIcon(g)}
-          <div class="flex flex-col gap-0.5 min-w-0"><div class="flex items-center gap-2"><span class="flag-emoji text-sm font-semibold truncate leading-tight">${esc(g.name)}</span><span data-slot="badge" data-variant="ghost" class="inline-flex items-center justify-center border w-fit whitespace-nowrap shrink-0 gap-1 overflow-hidden text-[10px] px-1.5 py-0 h-4 rounded font-semibold uppercase tracking-wider ${TYPE_COLOR[g.type]}">${g.type}</span></div>
-          <span class="flag-emoji text-xs text-muted-foreground truncate leading-tight">${esc(cur)}</span></div></div>
+          <div class="flex flex-col gap-0.5 min-w-0"><div class="flex items-center gap-2"><span class="text-sm font-semibold truncate leading-tight">${esc(g.name)}</span><span data-slot="badge" data-variant="ghost" class="inline-flex items-center justify-center border w-fit whitespace-nowrap shrink-0 gap-1 overflow-hidden text-[10px] px-1.5 py-0 h-4 rounded font-semibold uppercase tracking-wider ${TYPE_COLOR[g.type]}">${g.type}</span></div>
+          <span class="text-xs text-muted-foreground truncate leading-tight">${esc(cur)}</span></div></div>
           <div class="flex items-center gap-0.5 shrink-0">${open ? groupActions(g) : ''}
           ${svg(LUCIDE.chevron, `transition-transform duration-200 ml-1 size-5 ${open ? 'rotate-180' : ''}`)}</div>
         </div></div></div></div></div>`;
@@ -429,24 +449,15 @@
   function renderConns() {
     $('connTabs').innerHTML = [['active', 'Активные'], ['closed', 'Закрытые']].map(([k, l]) => tabBtn(k, l, connTab === k, 'conn-tab')).join('');
     const list = connTab === 'active' ? CONNS : CONNS.slice(3, 5);
-    $('connList').innerHTML = list.map(([app, host, via, down, up, proxied], i) => `<div class="px-2 pb-2" style="height:72px"><div class="w-full h-full flex items-center cursor-pointer rounded-xl border transition-all duration-200 ease-out ${i === 0 && connTab === 'active' ? 'border-stroke-power-on/30 bg-linear-to-r from-gradient-start-power-on/[0.06] to-card/40 hover:border-stroke-power-on/50 shadow-sm' : 'border-border bg-card/40 hover:bg-accent/50'}"><div class="pl-3"><div class="size-12 rounded-lg bg-muted flex items-center justify-center shrink-0"><span class="text-xs font-semibold text-muted-foreground">${app.slice(0, 2).toUpperCase()}</span></div></div><div class="px-3 flex flex-col gap-1 min-w-0 grow"><span class="text-sm font-medium truncate">${app} → ${host}</span><span class="flag-emoji text-xs text-muted-foreground truncate">${esc(via)} · ${down} ↓ ${up} ↑</span></div><div class="pr-3 shrink-0"><span data-slot="badge" data-variant="outline" class="inline-flex items-center justify-center rounded-full border px-2 py-0.5 text-xs font-medium w-fit whitespace-nowrap shrink-0 gap-1 overflow-hidden border-border text-foreground">${proxied ? 'PROXY' : 'DIRECT'}</span></div></div></div>`).join('');
+    $('connList').innerHTML = list.map(([app, host, via, down, up, proxied], i) => `<div class="px-2 pb-2" style="height:72px"><div class="w-full h-full flex items-center cursor-pointer rounded-xl border transition-all duration-200 ease-out ${i === 0 && connTab === 'active' ? 'border-stroke-power-on/30 bg-linear-to-r from-gradient-start-power-on/[0.06] to-card/40 hover:border-stroke-power-on/50 shadow-sm' : 'border-border bg-card/40 hover:bg-accent/50'}"><div class="pl-3"><div class="size-12 rounded-lg bg-muted flex items-center justify-center shrink-0"><span class="text-xs font-semibold text-muted-foreground">${app.slice(0, 2).toUpperCase()}</span></div></div><div class="px-3 flex flex-col gap-1 min-w-0 grow"><span class="text-sm font-medium truncate">${app} → ${host}</span><span class="text-xs text-muted-foreground truncate">${esc(via)} · ${down} ↓ ${up} ↑</span></div><div class="pr-3 shrink-0"><span data-slot="badge" data-variant="outline" class="inline-flex items-center justify-center rounded-full border px-2 py-0.5 text-xs font-medium w-fit whitespace-nowrap shrink-0 gap-1 overflow-hidden border-border text-foreground">${proxied ? 'PROXY' : 'DIRECT'}</span></div></div></div>`).join('');
   }
   function tabBtn(key, label, active, kind) {
-    return `<button role="tab" data-${kind}="${key}" data-slot="tabs-trigger" data-state="${active ? 'active' : 'inactive'}" class="relative inline-flex h-[calc(100%-1px)] items-center justify-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all duration-200 text-muted-foreground hover:text-foreground border border-transparent cursor-pointer group-data-[variant=default]/tabs-list:data-[state=active]:bg-gradient-to-br group-data-[variant=default]/tabs-list:data-[state=active]:from-gradient-start-power-on/15 group-data-[variant=default]/tabs-list:data-[state=active]:to-gradient-end-power-on/15 group-data-[variant=default]/tabs-list:data-[state=active]:border-stroke-power-on/50 group-data-[variant=default]/tabs-list:data-[state=active]:text-foreground group-data-[variant=default]/tabs-list:data-[state=active]:shadow-sm">${label}</button>`;
+    return `<button role="tab" data-${kind}="${key}" data-slot="tabs-trigger" data-state="${active ? 'active' : 'inactive'}" class="relative inline-flex h-full items-center justify-center gap-1 rounded-sm px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all duration-200 text-muted-foreground hover:text-foreground border border-transparent cursor-pointer group-data-[variant=default]/tabs-list:data-[state=active]:bg-gradient-to-br group-data-[variant=default]/tabs-list:data-[state=active]:from-gradient-start-power-on/15 group-data-[variant=default]/tabs-list:data-[state=active]:to-gradient-end-power-on/15 group-data-[variant=default]/tabs-list:data-[state=active]:border-stroke-power-on/50 group-data-[variant=default]/tabs-list:data-[state=active]:text-foreground group-data-[variant=default]/tabs-list:data-[state=active]:shadow-sm">${label}</button>`;
   }
   $('connTabs').addEventListener('click', (e) => {
     const t = e.target.closest('[data-conn-tab]');
     if (t) { connTab = t.dataset.connTab; renderConns(); }
   });
-
-  /* ---------- Правила ---------- */
-  const RULES = [
-    ['DOMAIN-SUFFIX', 'youtube.com', '🎬 YouTube'], ['DOMAIN-SUFFIX', 'googlevideo.com', '🎬 YouTube'],
-    ['DOMAIN-KEYWORD', 'spotify', '🚀 Выбор сервера'], ['GEOSITE', 'discord', '🚀 Выбор сервера'],
-    ['GEOIP', 'RU', 'DIRECT'], ['DOMAIN-SUFFIX', 'gosuslugi.ru', 'DIRECT'], ['IP-CIDR', '192.168.0.0/16', 'DIRECT'],
-    ['PROCESS-NAME', 'steam.exe', 'DIRECT'], ['GEOSITE', 'category-ads-all', 'REJECT'], ['MATCH', '', '🌍 Остальной трафик']
-  ];
-  $('ruleList').innerHTML = RULES.map(([type, payload, proxy], i) => `<div class="px-2 pb-2 ${i === 0 ? 'pt-0' : ''}"><div data-slot="card" class="text-card-foreground flex flex-col rounded-xl border shadow-sm gap-0 py-0"><div data-slot="card-content" class="w-full px-3 py-2">${payload ? `<div title="${payload}" class="text-sm text-ellipsis whitespace-nowrap overflow-hidden mb-1">${payload}</div>` : ''}<div class="flex gap-1.5"><span data-slot="badge" data-variant="outline" class="inline-flex items-center justify-center rounded-full border border-transparent px-2 py-0.5 text-xs font-medium w-fit whitespace-nowrap shrink-0 gap-1 overflow-hidden border-border text-foreground rounded-sm">${type}</span><span data-slot="badge" data-variant="outline" class="inline-flex items-center justify-center rounded-full border border-transparent px-2 py-0.5 text-xs font-medium w-fit whitespace-nowrap shrink-0 gap-1 overflow-hidden border-border text-foreground rounded-sm flag-emoji">${esc(proxy)}</span></div></div></div></div>`).join('');
 
   /* ---------- Логи ---------- */
   const LOG_BADGE = { error: 'bg-destructive/15 text-destructive', warning: 'bg-warning/20 text-amber-700 dark:text-warning', info: 'bg-primary/10 text-primary', debug: 'bg-muted text-muted-foreground' };
@@ -461,66 +472,239 @@
     ['debug', '[Sniffer] sniff TLS [www.google.com:443] → www.google.com'],
     ['info', '[TCP] 127.0.0.1:52177 --> gosuslugi.ru:443 match DomainSuffix(gosuslugi.ru) using DIRECT']
   ];
-  $('logList').innerHTML = LOGS.map(([type, payload], i) => `<div class="select-text grid grid-cols-[var(--log-seq-width,3ch)_auto_3.75rem_1fr] items-baseline gap-x-1 mx-2 px-3 py-1.5 border-b ${type === 'error' ? 'bg-destructive/5' : ''}"><span class="justify-self-end mr-1 text-xs tabular-nums text-muted-foreground">${i + 1}</span><time class="text-xs tabular-nums text-muted-foreground">14:0${Math.floor(i / 3)}:${String(12 + i * 5).padStart(2, '0')}</time><span class="justify-self-start rounded px-1.5 text-[10px] leading-4 font-semibold uppercase tracking-wide ${LOG_BADGE[type]}">${type === 'warning' ? 'warn' : type}</span><span class="flag-emoji min-w-0 break-words text-[13px] leading-5">${esc(payload)}</span></div>`).join('');
+  $('logList').innerHTML = LOGS.map(([type, payload], i) => `<div class="select-text grid grid-cols-[var(--log-seq-width,3ch)_auto_3.75rem_1fr] items-baseline gap-x-1 mx-2 px-3 py-1.5 border-b ${type === 'error' ? 'bg-destructive/5' : ''}"><span class="justify-self-end mr-1 text-xs tabular-nums text-muted-foreground">${i + 1}</span><time class="text-xs tabular-nums text-muted-foreground">14:0${Math.floor(i / 3)}:${String(12 + i * 5).padStart(2, '0')}</time><span class="justify-self-start rounded px-1.5 text-[10px] leading-4 font-semibold uppercase tracking-wide ${LOG_BADGE[type]}">${type === 'warning' ? 'warn' : type}</span><span class="min-w-0 break-words text-[13px] leading-5">${esc(payload)}</span></div>`).join('');
 
-  /* ---------- Настройки ---------- */
-  const SEP = '<div data-slot="separator" data-orientation="horizontal" class="bg-border shrink-0 data-[orientation=horizontal]:h-px data-[orientation=horizontal]:w-full my-2"></div>';
-  const row = (title, control, last) => `<div><div class="h-[32px] w-full flex items-center justify-between gap-4"><div class="h-full flex items-center"><h4 class="h-full text-md leading-[32px] whitespace-nowrap">${title}</h4></div>${control}</div>${last ? '' : SEP}</div>`;
-  const sw = (on, key) => `<button role="switch" data-switch="${key}" data-state="${on ? 'checked' : 'unchecked'}" data-slot="switch" data-size="default" class="peer group/switch inline-flex shrink-0 items-center rounded-full border transition-all outline-none data-[state=unchecked]:border-stroke data-[state=unchecked]:bg-card/50 data-[state=unchecked]:backdrop-blur-xl data-[state=checked]:border-stroke-power-on data-[state=checked]:bg-gradient-to-r data-[state=checked]:from-gradient-start-power-on data-[state=checked]:to-gradient-end-power-on data-[size=default]:h-5 data-[size=default]:w-9 cursor-pointer"><span data-state="${on ? 'checked' : 'unchecked'}" data-slot="switch-thumb" class="pointer-events-none block rounded-full ring-0 transition-transform data-[state=unchecked]:bg-muted-foreground/60 data-[state=checked]:bg-white group-data-[size=default]/switch:size-3.5 data-[state=checked]:translate-x-[calc(100%+4px)] data-[state=unchecked]:translate-x-0.5"></span></button>`;
-  const themeTabs = `<div data-slot="tabs" data-orientation="horizontal" class="group/tabs flex gap-2 data-[orientation=horizontal]:flex-col"><div role="tablist" data-slot="tabs-list" data-variant="default" class="rounded-lg p-[3px] group-data-[orientation=horizontal]/tabs:h-8 group/tabs-list text-muted-foreground inline-flex w-fit items-center justify-center border border-stroke bg-card/50 backdrop-blur-xl">${[['system', 'Системная'], ['dark', 'Тёмная'], ['light', 'Светлая']].map(([k, l]) => tabBtn(k, l, k === 'dark', 'theme-tab')).join('')}</div></div>`;
-  const select = (val, key) => `<button type="button" role="combobox" data-select="${key}" data-slot="select-trigger" data-size="sm" data-state="closed" class="border-stroke [&_svg:not([class*='text-'])]:text-muted-foreground flex w-fit items-center justify-between gap-2 rounded-xl border bg-card/50 backdrop-blur-xl px-3 py-2 text-sm whitespace-nowrap transition-[color,box-shadow] outline-none data-[size=sm]:h-8 cursor-pointer"><span data-slot="select-value">${val}</span>${svg(LUCIDE.chevron, 'size-4 opacity-50')}</button>`;
+  /* ---------- Настройки (pages/settings.tsx, components/settings/ui.tsx и sections/*, с 1.7) ---------- */
+  const select = (val, key, opts = '', w = '') => `<button type="button" role="combobox" data-select="${key}"${opts ? ` data-opts="${opts}"` : ''} data-slot="select-trigger" data-size="sm" data-state="closed" class="border-stroke [&_svg:not([class*='text-'])]:text-muted-foreground flex ${w || 'w-fit'} items-center justify-between gap-2 rounded-xl border bg-card/50 backdrop-blur-xl px-3 py-2 text-sm whitespace-nowrap transition-[color,box-shadow] outline-none data-[size=sm]:h-8 cursor-pointer"><span data-slot="select-value">${val}</span>${svg(LUCIDE.chevron, 'size-4 opacity-50')}</button>`;
   const BTN = {
     default: 'bg-primary text-primary-foreground hover:bg-primary/90',
     outline: 'border border-stroke bg-card/50 backdrop-blur-xl hover:bg-accent/50 text-foreground',
-    destructive: 'bg-destructive text-white hover:bg-destructive/90',
-    secondary: 'bg-accent/50 text-foreground hover:bg-accent/80'
+    destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
+    secondary: 'bg-accent/50 text-foreground hover:bg-accent/80',
+    ghost: 'hover:bg-accent/50 text-foreground'
   };
-  const button = (variant, label, act, size = 'sm') => `<button data-act="${act}" data-slot="button" data-variant="${variant}" data-size="${size}" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all outline-none ${BTN[variant]} ${size === 'sm' ? 'h-8 px-3' : 'h-9 px-4 py-2'} cursor-pointer">${label}</button>`;
-  $('settingsBody').innerHTML = `
-    <div data-slot="card" class="text-card-foreground flex flex-col gap-6 rounded-xl border py-6 shadow-sm mx-2 mb-2"><div data-slot="card-content" class="px-6">
-      ${row('Тема', themeTabs)}
-      ${row('Запускать при входе в систему', sw(true, 'autostart'))}
-      ${row('Тихий запуск', sw(false, 'silent'))}
-      ${row('Плавающее окно скорости', sw(true, 'floating'))}
-      ${row('Язык', select('Русский', 'lang'))}
-      ${row('Тестовый URL', '<input data-slot="input" value="https://www.gstatic.com/generate_204" class="file:text-foreground placeholder:text-muted-foreground border-stroke h-9 w-full min-w-0 rounded-xl border bg-card/50 backdrop-blur-xl px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stroke max-w-64">', true)}
-      <div class="flex gap-2 mt-4">${button('default', 'Сохранить', 'save')}${button('outline', 'Сбросить', 'reset')}${button('destructive', 'Удалить', 'delete')}${button('secondary', 'Ещё', 'more')}</div>
-    </div></div>
-    <div data-slot="card" class="text-card-foreground flex flex-col gap-6 rounded-xl border py-6 shadow-sm mx-2 mb-2"><div data-slot="card-content" class="px-6">
-      ${row('Системный прокси', sw(true, 'sysproxy'))}
-      ${row('Режим TUN', sw(false, 'tun'))}
-      ${row('Разрешить LAN', sw(false, 'lan'))}
-      ${row('Уровень логов', select('info', 'loglevel'), true)}
-    </div></div>
-    <div data-slot="accordion" class="mx-2 mb-2 px-6 rounded-xl border text-card-foreground shadow-sm">${['Расширенные настройки', 'DNS', 'Сниффер'].map((t, i) => `<div data-slot="accordion-item" class="border-b last:border-b-0"><h3 class="flex"><button data-accordion="${i}" data-slot="accordion-trigger" data-state="closed" class="flex flex-1 items-start justify-between gap-4 rounded-md py-4 text-left text-sm font-medium transition-all outline-none hover:underline cursor-pointer">${t}${svg(LUCIDE.chevron, 'text-muted-foreground pointer-events-none size-4 shrink-0 translate-y-0.5 transition-transform duration-200')}</button></h3><div data-slot="accordion-content" data-state="closed" class="overflow-hidden text-sm" hidden><div class="pt-0 pb-4 text-muted-foreground">Здесь в клиенте находятся параметры ядра mihomo: порты, IPv6, правила маршрутизации и другое.</div></div></div>`).join('')}</div>`;
+  const BTN_SIZE = { default: 'h-9 px-4 py-2 has-[>svg]:px-3', sm: 'h-8 gap-1.5 px-3 has-[>svg]:px-2.5', xs: 'h-6 gap-1 px-2 text-xs has-[>svg]:px-1.5', icon: 'size-9', 'icon-sm': 'size-8 p-1 bg-clip-content' };
+  const button = (variant, label, act, size = 'sm', extra = '') => `<button data-act="${act}" data-slot="button" data-variant="${variant}" data-size="${size}" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-stroke ${BTN[variant]} ${/(^| )size-/.test(extra) ? BTN_SIZE[size].replace(/size-\d+ ?/, '') : BTN_SIZE[size]} cursor-pointer ${extra}">${label}</button>`;
+  // components/ui/switch.tsx с 1.7: серая дорожка, включённый - цвет --switch-on, ручка - --switch-knob
+  const sw = (on, key) => `<button type="button" role="switch" aria-checked="${on}" data-switch="${key}" data-state="${on ? 'checked' : 'unchecked'}" data-slot="switch" data-size="default" class="peer group/switch inline-flex shrink-0 items-center rounded-full p-0.5 outline-hidden transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 data-[state=unchecked]:bg-muted-foreground/50 enabled:hover:data-[state=unchecked]:bg-muted-foreground/62 dark:data-[state=unchecked]:bg-foreground/22 dark:enabled:hover:data-[state=unchecked]:bg-foreground/30 data-[state=checked]:bg-switch-on enabled:hover:data-[state=checked]:bg-switch-on-hover focus-visible:outline-2! focus-visible:outline-solid! focus-visible:outline-offset-2 focus-visible:outline-foreground! data-[size=default]:h-6 data-[size=default]:w-10 data-[size=sm]:h-4 data-[size=sm]:w-7 cursor-pointer"><span data-slot="switch-thumb" data-state="${on ? 'checked' : 'unchecked'}" class="pointer-events-none block rounded-full bg-switch-knob shadow-[0_1px_3px_var(--switch-knob-shadow)] transition-[translate,scale] duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none group-data-[size=default]/switch:size-5 group-data-[size=sm]/switch:size-3 data-[state=checked]:group-data-[size=default]/switch:translate-x-4 data-[state=checked]:group-data-[size=sm]/switch:translate-x-3 group-enabled/switch:group-active/switch:scale-[0.875]"></span></button>`;
+  const segmented = (key, value, options) => `<div role="radiogroup" data-seg="${key}" aria-orientation="horizontal" class="inline-flex h-8 items-center rounded-lg bg-card/50 p-1 inset-ring inset-ring-stroke backdrop-blur-xl">${options.map(([v, l]) => `<button type="button" role="radio" data-seg-opt="${v}" aria-checked="${v === value}" data-state="${v === value ? 'checked' : 'unchecked'}" class="relative inline-flex h-full cursor-pointer items-center justify-center gap-1 rounded-sm border border-transparent px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none transition-all duration-200 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:text-muted-foreground data-[state=checked]:border-stroke-power-on/50 data-[state=checked]:bg-gradient-to-br data-[state=checked]:from-gradient-start-power-on/15 data-[state=checked]:to-gradient-end-power-on/15 data-[state=checked]:text-foreground data-[state=checked]:shadow-sm">${l}</button>`).join('')}</div>`;
+  const numberInput = (val, unit, w = 'w-28') => `<div data-slot="input-group" role="group" class="group/input-group border-stroke relative flex items-center rounded-xl border bg-card/50 backdrop-blur-xl transition-[color,box-shadow] outline-none min-w-0 has-[>[data-align=inline-end]]:[&>input]:pr-2 h-8 ${w}"><input data-slot="input-group-control" inputmode="numeric" value="${val}" class="file:text-foreground placeholder:text-muted-foreground border-stroke h-9 w-full min-w-0 border px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm flex-1 rounded-none border-0 bg-transparent backdrop-blur-none shadow-none focus-visible:ring-0 dark:bg-transparent tabular-nums">${unit ? `<div role="group" data-slot="input-group-addon" data-align="inline-end" class="text-muted-foreground flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium select-none order-last pr-3"><span class="text-muted-foreground flex items-center gap-2 text-sm">${unit}</span></div>` : ''}</div>`;
+  const BADGE = 'inline-flex h-5 items-center gap-1 rounded-md border px-1.5 text-[11px] leading-none font-medium whitespace-nowrap';
+  const profileBadge = `<span class="${BADGE} border-stroke text-muted-foreground" title="Значение взято из профиля. Измените его, чтобы задать своё">из профиля</span>`;
+  const statusBadge = (tone, text) => `<span class="${BADGE} gap-1.5 ${{ success: 'border-success/40 bg-success/10 text-success', muted: 'border-stroke text-muted-foreground', warning: 'border-warning/40 bg-warning/10 text-warning' }[tone]}"><span aria-hidden="true" class="size-1.5 rounded-full ${{ success: 'bg-success', muted: 'bg-muted-foreground', warning: 'bg-warning' }[tone]}"></span>${text}</span>`;
+
+  // Строки: в «колодце» (зависимые настройки под строкой) - компактнее и без жирной подписи
+  const sRow = (label, control = '', { desc = '', badges = '', well = false, nested = '', id = '' } = {}) => `<div><div class="flex items-center gap-4 ${well ? 'min-h-11 px-3.5 py-2.5' : 'min-h-13 px-4 py-3'}"><div class="min-w-0 flex-1"><div class="flex flex-wrap items-center gap-x-2 gap-y-1">${id ? `<label for="${id}" class="cursor-pointer text-sm leading-5${well ? '' : ' font-medium'}">${label}</label>` : `<span class="text-sm leading-5${well ? '' : ' font-medium'}">${label}</span>`}${badges}</div>${desc ? `<div class="mt-0.5 text-[13px] leading-[18px] text-muted-foreground text-pretty">${desc}</div>` : ''}</div>${control ? `<div class="flex shrink-0 items-center gap-2">${control}</div>` : ''}</div>${nested}</div>`;
+  const swRow = (label, on, key, opts = {}) => sRow(label, sw(on, key), { ...opts, id: `sw-${key}`, nested: on && opts.children ? well(opts.children) : '' });
+  const well = (rows) => `<div class="overflow-hidden"><div class="px-3 pb-3"><div class="divide-y divide-black/[0.06] dark:divide-white/[0.07] overflow-hidden rounded-lg border border-black/[0.06] bg-black/[0.04] dark:border-white/[0.06] dark:bg-black/25">${rows}</div></div></div>`;
+  const group = (rows, title = '', desc = '') => `<section class="flex flex-col gap-2">${title || desc ? `<div class="px-1">${title ? `<h3 class="text-[13px] font-medium text-muted-foreground">${title}</h3>` : ''}${desc ? `<p class="text-xs text-muted-foreground">${desc}</p>` : ''}</div>` : ''}<div class="divide-y divide-border overflow-hidden rounded-xl border border-stroke bg-card/50 shadow-sm backdrop-blur-xl">${rows}</div></section>`;
+  const toggleCard = (key, title, desc, on, rows) => `<section aria-labelledby="${key}-title" class="divide-y divide-border overflow-hidden rounded-xl border border-stroke bg-card/50 shadow-sm backdrop-blur-xl"><div class="flex items-center gap-4 px-4 py-4"><div class="min-w-0 flex-1"><label id="${key}-title" for="sw-${key}" class="cursor-pointer text-base leading-6 font-semibold">${title}</label><p class="mt-0.5 text-[13px] leading-[18px] text-muted-foreground text-pretty">${desc}</p></div>${sw(on, key)}</div>${rows}</section>`;
+  const section = (title, body) => `<div class="flex flex-col gap-6 pb-12"><h2 class="px-1 text-xl font-semibold tracking-tight">${title}</h2>${body}</div>`;
+  const listRow = (label, summary, desc = '') => sRow(label, `<span class="max-w-44 truncate text-sm text-muted-foreground">${summary}</span>${button('outline', 'Изменить', 'list-edit')}`, { desc });
+
+  // Тема - карточки-окошки (sections/interface.tsx, ThemePicker)
+  const miniWindow = (dark, cls = '') => {
+    const surface = dark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.75)';
+    return `<div class="flex h-full w-full gap-1 p-1.5 ${cls}" style="background-color:${dark ? '#080F16' : '#C5D4F1'}"><div class="w-3 rounded-sm" style="background-color:${surface}"></div><div class="flex flex-1 flex-col gap-1">${[0.9, 0.7, 0.8].map((w) => `<div class="h-2.5 rounded-sm" style="width:${w * 100}%;background-color:${surface}"></div>`).join('')}<div class="mt-auto flex justify-end"><div class="h-2 w-4 rounded-full bg-gradient-to-r from-gradient-start-power-on to-gradient-end-power-on"></div></div></div></div>`;
+  };
+  const themePicker = () => `<div role="radiogroup" aria-label="Тема" class="grid grid-cols-3 gap-3 p-3">${[['system', 'Как в системе'], ['light', 'Светлая'], ['dark', 'Тёмная']].map(([k, l]) => `<button type="button" role="radio" data-theme-tab="${k}" data-state="${k === (state.dark ? 'dark' : 'light') ? 'checked' : 'unchecked'}" class="group flex cursor-pointer flex-col gap-2 rounded-lg p-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60"><div class="relative aspect-[16/10] w-full overflow-hidden rounded-md border-2 border-stroke transition-colors group-hover:border-muted-foreground/50 group-data-[state=checked]:border-stroke-power-on">${k === 'system' ? `<div class="flex h-full">${miniWindow(false, 'w-1/2 overflow-hidden')}${miniWindow(true, 'w-1/2 overflow-hidden')}</div>` : miniWindow(k === 'dark')}</div><span class="px-0.5 text-[13px] text-muted-foreground group-data-[state=checked]:font-medium group-data-[state=checked]:text-foreground">${l}</span></button>`).join('')}</div>`;
+
+  const SECTIONS = {
+    connection: ['Подключение', 'plug', () => section('Подключение', [
+      group([
+        sRow('Основной способ', segmented('main-mode', 'tun', [['tun', 'TUN'], ['sysproxy', 'Системный прокси']]), { desc: 'Включается кнопкой на главном экране' }),
+        swRow('Останавливать ядро без сети', true, 'network-detection', { desc: 'И запускать снова, когда сеть вернётся', children:
+          sRow('Проверять сеть каждые', numberInput(10, 'с'), { well: true }) + listRow('Игнорировать адаптеры', 'VMware, vEthernet').replace('min-h-13 px-4 py-3', 'min-h-11 px-3.5 py-2.5').replace(' font-medium">Игнорировать', '">Игнорировать') })
+      ].join('')),
+      `<div class="flex flex-col gap-2"><div class="px-1"><h3 class="text-[13px] font-medium text-muted-foreground">Способы подключения</h3></div><div class="flex flex-col gap-3">`
+        + toggleCard('tun', 'TUN', 'Весь трафик системы, включая игры и терминал', true,
+          swRow('Менять системный DNS', true, 'sysdns', { desc: 'Пока TUN включён, ставить 1.1.1.1, чтобы запросы шли через TUN' })
+          + sRow('Правила брандмауэра', button('outline', 'Пересоздать', 'firewall'), { desc: 'Если TUN включён, а трафик не идёт' }))
+        + toggleCard('sysproxy', 'Системный прокси', 'Браузеры и приложения, которые его учитывают', false,
+          swRow('Прописывать прокси в системе', true, 'write-sysproxy')
+          + sRow('Что проксировать', segmented('proxy-what', 'all', [['all', 'Всё, кроме исключений'], ['pac', 'PAC-скрипт']]))
+          + listRow('Исключения', '24 адреса'))
+        + '</div></div>'
+    ].join(''))],
+    general: ['Основные', 'sliders', () => section('Основные', [
+      group(sRow('Язык', select('Русский', 'lang', 'Русский|English', 'w-40')) + swRow('Проверять обновления автоматически', true, 'updates')),
+      group(swRow('Запускать при входе в систему', true, 'autostart') + swRow('Запускать без окна', false, 'silent'), 'Запуск'),
+      group(swRow('Облегчённый режим', true, 'lightweight', { desc: 'Освобождать память, когда окно закрыто', children:
+        sRow('Что оставить', select('Ядро и трей', 'keep', 'Только ядро|Ядро и трей|Ядро и полное меню', 'w-52'), { well: true }) + sRow('Включать через', numberInput(30, 'с'), { well: true }) }), 'Работа в фоне')
+    ].join(''))],
+    interface: ['Интерфейс', 'palette', () => section('Интерфейс', [
+      group(themePicker(), 'Тема'),
+      group(swRow('Иконка в трее', true, 'tray', { children:
+        sRow('Левая кнопка', select('Показать или скрыть окно', 'tray-left', 'Открыть меню|Показать или скрыть окно|Подключиться или отключиться', 'w-68'), { well: true })
+        + sRow('Правая кнопка', select('Открыть меню', 'tray-right', 'Открыть меню|Показать или скрыть окно|Подключиться или отключиться', 'w-68'), { well: true })
+        + sRow('Меню', segmented('tray-menu', 'extended', [['extended', 'Расширенное'], ['system', 'Системное']]), { well: true, desc: 'С группами прокси и задержками' })
+        + swRow('Показывать текущий сервер', true, 'tray-node', { well: true }).replace(' font-medium">', '">') }), 'Трей')
+    ].join(''))],
+    shortcuts: ['Горячие клавиши', 'keyboard', () => section('Горячие клавиши', group(
+      sRow('Показать или скрыть окно', button('outline', 'Ctrl+Shift+K', 'shortcut', 'sm', 'font-mono')) + sRow('TUN', button('outline', 'Не задано', 'shortcut')) + sRow('Системный прокси', button('outline', 'Не задано', 'shortcut')),
+      'Включить или выключить', 'Работают, даже когда окно скрыто. Esc отменяет ввод, Backspace удаляет сочетание'))],
+    core: ['Ядро', 'cpu', () => section('Ядро', [
+      group(sRow('Ядро Mihomo', `${statusBadge('success', 'Работает')}${button('outline', 'Перезапустить', 'core-restart')}`, { desc: 'v1.19.35' }) + sRow('Уровень логов', select('info', 'loglevel', 'silent|error|warning|info|debug', 'w-32'), { badges: profileBadge })),
+      group(sRow('Права ядра', segmented('core-rights', 'service', [['service', 'Служба'], ['elevated', 'Администратор'], ['user', 'Обычные']])) + sRow('Служба Koala Clash', statusBadge('success', 'Установлена')), 'Запуск ядра'),
+      group(sRow('Сбросить настройки ядра', button('destructive', 'Сбросить', 'core-reset')), 'Опасная зона').replace('text-[13px] font-medium text-muted-foreground">Опасная', 'text-[13px] font-medium text-muted-foreground text-destructive">Опасная').replace('border border-stroke bg-card/50 shadow-sm backdrop-blur-xl">', 'border border-stroke bg-card/50 shadow-sm backdrop-blur-xl border-destructive/40">')
+    ].join(''))],
+    ports: ['Порты и доступ', 'network', () => section('Порты и доступ', group(
+      sRow('Смешанный порт', numberInput(7890, ''), { badges: profileBadge }) + swRow('Разрешить подключения из локальной сети', false, 'lan') + swRow('IPv6', false, 'ipv6')))],
+    advanced: ['Дополнительно', 'wrench', () => section('Дополнительно', group(
+      sRow('Тестовый URL', `<input data-slot="input" value="https://www.gstatic.com/generate_204" class="file:text-foreground placeholder:text-muted-foreground border-stroke h-8 w-64 min-w-0 rounded-xl border bg-card/50 backdrop-blur-xl px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm">`) + sRow('Таймаут проверки задержки', numberInput(5000, 'мс')) + sRow('Свой CSS', `${button('outline', 'Изменить', 'css')}`)))],
+    about: ['О программе', 'info', () => section('О программе', `<div class="flex flex-col gap-4 rounded-xl border border-stroke bg-card/50 p-5 shadow-sm backdrop-blur-xl"><div class="flex items-center gap-3"><div class="size-12 rounded-xl bg-gradient-to-br from-gradient-start-power-on to-gradient-end-power-on"></div><div><div class="text-base font-semibold">Koala Clash</div><div class="text-sm text-muted-foreground">Версия 1.7.3</div></div></div><div class="flex flex-wrap gap-2">${button('default', 'Проверить обновления', 'update')}${button('outline', 'GitHub', 'github')}</div></div>`)]
+  };
+  const NAV_GROUPS = { main: ['connection', 'general', 'interface', 'shortcuts'], expert: ['core', 'ports', 'advanced'], footer: ['about'] };
+  const NAV_SVG = {
+    plug: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+    sliders: '<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>',
+    palette: '<circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
+    keyboard: '<path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
+    cpu: '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/>',
+    network: '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>',
+    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'
+  };
+  let settingsSection = 'connection';
+  function renderSettings() {
+    const item = (id) => {
+      const [label, icon] = SECTIONS[id], active = id === settingsSection;
+      return `<button type="button" data-settings-nav="${id}"${active ? ' aria-current="page"' : ''} class="flex h-8 w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-lg border border-transparent px-2.5 text-sm text-muted-foreground outline-none transition-colors duration-150 hover:bg-accent/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60${active ? ' border-stroke-power-on/50 bg-gradient-to-br from-gradient-start-power-on/15 to-gradient-end-power-on/15 font-medium text-foreground shadow-sm hover:bg-transparent' : ''}">${svg(NAV_SVG[icon], 'size-4 shrink-0')}<span class="truncate">${label}</span></button>`;
+    };
+    $('settingsBody').innerHTML = `<nav aria-label="Разделы настроек" class="flex shrink-0 flex-col gap-0.5 overflow-y-auto pb-2 pl-2 custom-scrollbar w-48">${NAV_GROUPS.main.map(item).join('')}<div class="mt-4 mb-1 shrink-0 px-2.5 text-xs font-medium text-muted-foreground">Для опытных</div>${NAV_GROUPS.expert.map(item).join('')}<div class="mt-auto pt-3">${NAV_GROUPS.footer.map(item).join('')}</div></nav><div class="min-w-0 flex-1 overflow-y-auto custom-scrollbar" id="settingsScroll"><div class="mx-auto max-w-[680px] px-5 pt-1">${SECTIONS[settingsSection][2]()}</div></div>`;
+  }
+  renderSettings();
 
   $('settingsBody').addEventListener('click', (e) => {
+    const nav = e.target.closest('[data-settings-nav]');
+    if (nav) { settingsSection = nav.dataset.settingsNav; renderSettings(); replay(); return; }
     const t = e.target.closest('[data-theme-tab]');
     if (t) {
       const k = t.dataset.themeTab;
       setDark(k === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : k === 'dark');
-      document.querySelectorAll('[data-theme-tab]').forEach((x) => x.dataset.state = x === t ? 'active' : 'inactive');
+      document.querySelectorAll('[data-theme-tab]').forEach((x) => x.dataset.state = x === t ? 'checked' : 'unchecked');
       return;
     }
     const s = e.target.closest('[data-switch]');
     if (s) {
       const on = s.dataset.state !== 'checked';
       s.dataset.state = on ? 'checked' : 'unchecked';
+      s.setAttribute('aria-checked', String(on));
       s.firstElementChild.dataset.state = s.dataset.state;
       return;
     }
-    const a = e.target.closest('[data-accordion]');
-    if (a) {
-      const open = a.dataset.state !== 'open';
-      a.dataset.state = open ? 'open' : 'closed';
-      a.querySelector('svg').classList.toggle('rotate-180', open);
-      const c = a.closest('[data-slot=accordion-item]').querySelector('[data-slot=accordion-content]');
-      c.dataset.state = a.dataset.state;
-      c.hidden = !open;
+    const opt = e.target.closest('[data-seg-opt]');
+    if (opt) {
+      opt.parentElement.querySelectorAll('[data-seg-opt]').forEach((o) => { const on = o === opt; o.dataset.state = on ? 'checked' : 'unchecked'; o.setAttribute('aria-checked', String(on)); });
       return;
     }
     const sel = e.target.closest('[data-select]');
     if (sel) { openSelect(sel); }
+  });
+
+  /* ---------- Правила (pages/rules.tsx, components/rules/*, с 1.7) ----------
+     Одна панель со строками «что - условие - куда», внизу «Всё остальное» (MATCH). Карандаш в шапке
+     открывает редактор: свои правила сверху, их можно перетаскивать и править в боковой панели */
+  const RULE_COLS = 'grid-cols-[minmax(0,1fr)_9rem]';
+  const RULE_ICONS = {
+    direct: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+    reject: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+    shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    grip: '<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>',
+    trash: '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    off: '<path d="M18.36 6.64A9 9 0 0 1 20.77 15"/><path d="M6.16 6.16a9 9 0 1 0 12.68 12.68"/><path d="M12 2v4"/><path d="m2 2 20 20"/>',
+    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
+    code: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>'
+  };
+  // Название группы с эмодзи в начале («🚀 VPN», «🇳🇱 Амстердам»): эмодзи - в колонку значка, остальное - в имя
+  const leadEmoji = (name) => {
+    const first = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(name)][0]?.segment;
+    if (!first || !/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(first)) return null;
+    const rest = name.slice(first.length).trim();
+    return rest ? { emoji: first, rest } : null;
+  };
+  const targetLabel = (kind, label, extra = '') => {
+    const em = kind === 'proxy' ? leadEmoji(label) : null;
+    const mark = kind === 'direct' ? svg(RULE_ICONS.direct, 'size-4 text-muted-foreground') : kind === 'reject' ? svg(RULE_ICONS.reject, 'size-4 text-destructive')
+      : em ? `<span class="text-[15px] leading-none">${em.emoji}</span>` : svg(RULE_ICONS.shield, 'size-4 text-muted-foreground');
+    return `<span class="flex min-w-0 items-center gap-1.5 text-sm justify-end${kind === 'direct' ? ' text-muted-foreground' : ''} ${extra}"><span class="flex w-5 shrink-0 items-center justify-center">${mark}</span><span class="truncate" title="${esc(label)}">${esc(em ? em.rest : label)}</span></span>`;
+  };
+  const RULES = [
+    ['youtube.com', 'Домен и поддомены', 'proxy', '🎬 YouTube'], ['googlevideo.com', 'Домен и поддомены', 'proxy', '🎬 YouTube'],
+    ['netflix.com', 'Домен и поддомены', 'proxy', '🇳🇱 Нидерланды · Амстердам'], ['spotify', 'Слово в домене', 'proxy', '🚀 Выбор сервера'],
+    ['discord', 'Категория сайтов', 'proxy', '🚀 Выбор сервера'], ['Россия', 'IP-адреса страны', 'direct', 'Напрямую'],
+    ['gosuslugi.ru', 'Домен и поддомены', 'direct', 'Напрямую'], ['Локальные сети', 'Диапазон IP', 'direct', 'Напрямую'],
+    ['steam.exe', 'Приложение', 'direct', 'Напрямую'], ['category-ads-all', 'Категория сайтов', 'reject', 'Блокируется']
+  ];
+  const OWN_RULES = [['chatgpt.com', 'Домен и поддомены', 'proxy', '🚀 Выбор сервера'], ['openai.com', 'Домен и поддомены', 'proxy', '🚀 Выбор сервера']];
+  const FALLBACK = ['proxy', '🌍 Остальной трафик'];
+  const notice = (text, act, label) => `<div role="status" class="mx-2 mb-2 flex shrink-0 items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">${svg('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>', 'size-4 shrink-0 text-warning')}<span class="min-w-0 flex-1">${text}</span>${button('outline', label, act, 'xs')}</div>`;
+  const filterBox = (search) => `<div data-slot="input-group" role="group" class="group/input-group border-stroke relative flex w-full items-center rounded-xl border bg-card/50 backdrop-blur-xl transition-[color,box-shadow] outline-none min-w-0 has-[>[data-align=inline-start]]:[&>input]:pl-2 h-8${search ? ' max-w-60 flex-1' : ''}">${search ? `<div role="group" data-slot="input-group-addon" data-align="inline-start" class="text-muted-foreground flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium select-none order-first pl-3">${svg(RULE_ICONS.search, 'size-4 text-muted-foreground')}</div>` : ''}<input data-slot="input-group-control" placeholder="Фильтр" class="file:text-foreground placeholder:text-muted-foreground border-stroke w-full min-w-0 border px-3 py-1 transition-[color,box-shadow] outline-none flex-1 rounded-none border-0 bg-transparent backdrop-blur-none shadow-none focus-visible:ring-0 dark:bg-transparent h-8 text-sm"></div>`;
+  const fallbackRow = (grid, pad) => `<div title="Если не подошло ни одно правило выше" style="padding-right: calc(0.75rem + 10px)" class="${grid} h-11 shrink-0 items-center gap-x-3 border-t border-stroke bg-card/40 px-3">${pad ? '<span></span>' : ''}<span class="truncate text-sm font-medium">Всё остальное</span>${targetLabel(...FALLBACK)}${pad ? '<span></span>' : ''}</div>`;
+
+  let rulesEditing = false, rulesPanel = null; // null - панель закрыта, -1 - новое правило, n - своё правило n
+  const ruleOff = new Set([7]);
+  function renderRules() {
+    if (!rulesEditing) {
+      $('rulesBody').innerHTML = notice('Часть своих правил не работает', 'rules-fix', 'Исправить')
+        + `<div class="flex shrink-0 px-2 pb-2">${filterBox(false)}</div>`
+        + `<div class="mx-2 mb-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-stroke bg-card/50 shadow-sm backdrop-blur-xl"><div class="min-h-0 flex-1"><div data-virtuoso-scroller="true" class="custom-scrollbar [scrollbar-gutter:stable]" style="height:100%;overflow-y:auto;position:relative"><div data-viewport-type="element" style="width:100%;height:100%;position:absolute;top:0"><div data-testid="virtuoso-item-list">`
+        + [...OWN_RULES, ...RULES].map(([value, cond, kind, target], i) => `<div data-index="${i}" data-item-index="${i}"><div class="grid h-11 items-center gap-x-3 px-3 ${RULE_COLS}${i ? ' border-t border-border/60' : ''}"><div class="flex min-w-0 flex-col"><span class="truncate text-sm" title="${esc(value)}">${esc(value)}</span><span class="truncate text-xs text-muted-foreground">${cond}</span></div>${targetLabel(kind, target)}</div></div>`).join('')
+        + `</div></div></div></div>${fallbackRow(`grid ${RULE_COLS}`, false)}</div>`;
+      return;
+    }
+    const EDIT = 'grid grid-cols-[1rem_minmax(0,1fr)_9rem_2rem] items-center gap-x-3';
+    const row = ([value, cond, kind, target], i, own) => {
+      const off = !own && ruleOff.has(i), sel = own && rulesPanel === i;
+      const act = own ? ['Удалить', RULE_ICONS.trash, 'hover:text-destructive text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100']
+        : off ? ['Вернуть', RULE_ICONS.undo, 'hover:text-foreground text-foreground'] : ['Отключить', RULE_ICONS.off, 'hover:text-foreground text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100'];
+      return `<div${own ? ` role="button" tabindex="0" aria-pressed="${sel}" data-own-rule="${i}"` : ''} class="${EDIT} group relative h-11 px-3 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset${own || i ? ' border-t border-border/60' : ''}${own ? ' cursor-pointer hover:bg-accent/30' : ''}${sel ? ' bg-accent/60 hover:bg-accent/60' : ''}">`
+        + (own ? '<span class="absolute inset-y-2 left-0 w-0.5 rounded-full bg-success dark:bg-stroke-power-on" aria-hidden="true"></span>' : '')
+        + `<span class="flex justify-center">${own ? `<button type="button" aria-label="Перетащить" class="cursor-grab touch-none rounded text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 active:cursor-grabbing">${svg(RULE_ICONS.grip, 'size-4')}</button>` : ''}</span>`
+        + `<span class="flex min-w-0 flex-col"><span class="truncate text-sm${off ? ' text-muted-foreground line-through decoration-muted-foreground/60' : ''}" title="${esc(value)}">${esc(value)}</span><span class="truncate text-xs text-muted-foreground${off ? ' opacity-60' : ''}">${off ? 'Отключено' : cond}</span></span>`
+        + targetLabel(kind, target, off ? 'opacity-40' : '')
+        + `<span class="flex justify-end">${button('ghost', svg(act[1]), own ? 'rule-del' : 'rule-off', 'icon-sm', `size-7 ${act[2]}`).replace('data-act=', `data-rule="${i}" title="${act[0]}" aria-label="${act[0]}" data-act=`)}</span></div>`;
+    };
+    const scope = (v, l, n, on) => `<button type="button" role="radio" data-state="${on ? 'checked' : 'unchecked'}" aria-checked="${on}" class="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-sm border border-transparent px-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-[state=checked]:border-stroke data-[state=checked]:bg-card data-[state=checked]:text-foreground data-[state=checked]:shadow-sm">${l}<span class="font-normal text-muted-foreground tabular-nums">${n}</span></button>`;
+    const field = (label, control) => `<div class="flex flex-col gap-1.5"><span class="text-xs text-muted-foreground">${label}</span>${control}</div>`;
+    const panelSeg = (opts, value) => `<div role="radiogroup" class="flex h-8 gap-1 rounded-lg border border-stroke bg-card/50 p-1 backdrop-blur-xl">${opts.map(([v, l]) => `<button type="button" role="radio" data-seg-opt="${v}" data-state="${v === value ? 'checked' : 'unchecked'}" aria-checked="${v === value}" class="inline-flex h-full min-w-0 flex-auto cursor-pointer items-center justify-center rounded-md border border-transparent px-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors duration-200 hover:text-foreground motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-ring/60 data-[state=checked]:border-stroke-power-on/50 data-[state=checked]:bg-gradient-to-br data-[state=checked]:from-gradient-start-power-on/15 data-[state=checked]:to-gradient-end-power-on/15 data-[state=checked]:text-foreground data-[state=checked]:shadow-sm"><span class="truncate">${l}</span></button>`).join('')}</div>`;
+    const editing = rulesPanel !== null && rulesPanel >= 0 ? OWN_RULES[rulesPanel] : null;
+    const panel = rulesPanel === null ? '' : `<aside aria-label="${editing ? 'Правило' : 'Новое правило'}" class="flex w-72 shrink-0 flex-col overflow-hidden rounded-xl border border-stroke bg-card/50 shadow-sm backdrop-blur-xl"><div class="flex items-center gap-2 px-3 pt-2.5 pb-1"><h3 class="text-sm font-medium">${editing ? 'Правило' : 'Новое правило'}</h3>${button('ghost', svg(LUCIDE.x), 'rule-panel-close', 'icon-sm', 'ml-auto size-6')}</div>`
+      + `<div class="custom-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-1 pb-3">`
+      + field('Условие', select('Домен и поддомены', 'rule-cond', 'Домен и поддомены|Домен|Слово в домене|Категория сайтов|Приложение', 'w-full'))
+      + field('Значение', `<input data-slot="input" value="${esc(editing ? editing[0] : '')}" placeholder="example.com" class="file:text-foreground placeholder:text-muted-foreground border-stroke h-9 w-full min-w-0 rounded-xl border bg-card/50 backdrop-blur-xl px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm font-mono"><p class="text-xs text-muted-foreground">Сам домен и все его поддомены</p>`)
+      + field('Куда', panelSeg([['proxy', 'Прокси'], ['direct', 'Напрямую'], ['reject', 'Блокировать']], 'proxy') + select('🚀 Выбор сервера', 'rule-target', '🚀 Выбор сервера|🎬 YouTube|🌍 Остальной трафик', 'w-full'))
+      + (editing ? '' : field('Где в списке', panelSeg([['start', 'В начало'], ['end', 'В конец']], 'start')))
+      + `</div><div class="flex justify-end border-t border-border/60 px-3 py-2.5">${button('secondary', editing ? 'Готово' : 'Добавить', 'rule-panel-close')}</div></aside>`;
+    $('rulesBody').innerHTML = `<div class="flex shrink-0 items-center gap-2 px-2 pb-2">${filterBox(true)}<div role="radiogroup" aria-label="Какие правила показать" class="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-foreground/5 p-1 inset-ring inset-ring-stroke">${scope('all', 'Все', OWN_RULES.length + RULES.length + 1, true)}${scope('own', 'Мои', OWN_RULES.length, false)}</div>${button('outline', `${svg(LUCIDE.plus)}Добавить`, 'rule-add', 'sm', 'ml-auto')}</div>`
+      + `<div class="mx-2 mb-2 flex min-h-0 flex-1 gap-2"><div class="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-stroke bg-card/50 shadow-sm backdrop-blur-xl"><div class="custom-scrollbar min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">`
+      + OWN_RULES.map((r, i) => row(r, i, true)).join('').replace('border-t border-border/60', '') + RULES.map((r, i) => row(r, i, false)).join('')
+      + `</div>${fallbackRow(EDIT, true)}</div>${panel}</div>`;
+  }
+  // Кнопки в шапке: у просмотра - правка и ресурсы, у редактора - YAML и «Закрыть»
+  function rulesHeader() {
+    const ghostIcon = (d, tip, act) => `<button data-act="${act}" data-tip="${tip}" aria-label="${tip}" data-slot="button" data-variant="ghost" data-size="icon-sm" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all outline-none hover:bg-accent/50 text-foreground size-8 p-1 bg-clip-content app-nodrag cursor-pointer">${svg(d)}</button>`;
+    $('hdrRules').innerHTML = state.page !== 'rules' ? '' : rulesEditing
+      ? `${button('ghost', `${svg(RULE_ICONS.code)}YAML-редактор`, 'rules-yaml', 'sm', 'app-nodrag')}${button('outline', 'Закрыть', 'rules-close', 'sm', 'app-nodrag')}`
+      : `${ghostIcon(LUCIDE.pencil, 'Редактировать правила', 'rules-edit')}${ghostIcon(RULE_ICONS.database, 'Ресурсы', 'resources')}`;
+    $('pageTitle').innerHTML = state.page === 'rules' && rulesEditing ? 'Правила<span class="ml-1 truncate text-sm text-muted-foreground">Koala VPN · Premium</span>' : esc(PAGES[state.page]);
+  }
+  renderRules();
+  $('rulesBody').addEventListener('click', (e) => {
+    const own = e.target.closest('[data-own-rule]');
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'rule-off') { const n = +e.target.closest('[data-rule]').dataset.rule; ruleOff.has(n) ? ruleOff.delete(n) : ruleOff.add(n); renderRules(); return; }
+    if (act === 'rule-del') { toast('Правило удалено', 'info'); return; }
+    if (act === 'rule-add') { rulesPanel = -1; renderRules(); return; }
+    if (act === 'rule-panel-close') { rulesPanel = null; renderRules(); return; }
+    if (act === 'rules-fix') { rulesEditing = true; renderRules(); rulesHeader(); return; }
+    if (own) { rulesPanel = +own.dataset.ownRule; renderRules(); return; }
+    const opt = e.target.closest('[data-seg-opt]');
+    if (opt) { opt.parentElement.querySelectorAll('[data-seg-opt]').forEach((o) => { o.dataset.state = o === opt ? 'checked' : 'unchecked'; }); return; }
+    const sel = e.target.closest('[data-select]');
+    if (sel) openSelect(sel);
   });
 
   /* ---------- Порталы: подсказки, меню, тосты, диалоги ---------- */
@@ -580,7 +764,7 @@
     };
   }
   function openSelect(trigger) {
-    const opts = trigger.dataset.select === 'lang' ? ['Русский', 'English', '简体中文', 'فارسی'] : ['silent', 'error', 'warning', 'info', 'debug'];
+    const opts = (trigger.dataset.opts || 'silent|error|warning|info|debug').split('|');
     const cur = trigger.querySelector('[data-slot=select-value]').textContent;
     closePortals();
     trigger.dataset.state = 'open';
@@ -604,9 +788,9 @@
       e.stopPropagation();
       openMenu(m, [
         // Как в клиенте: значки lucide со своими классами (по ним тема скрывает пункты «Редактировать...»)
-        { id: 'edit', label: 'Редактировать информацию', icon: 'pencil', lucide: true, run: () => dialog('edit') },
+        { id: 'edit', label: 'Настройки профиля', icon: 'pencil', lucide: true, run: () => dialog('edit') },
         { id: 'edit-file', label: 'Редактировать файл', icon: 'file-text', lucide: true },
-        { id: 'edit-rules', label: 'Редактировать правила', icon: 'list-tree', lucide: true },
+        { id: 'edit-rules', label: 'Редактировать правила', icon: 'list-tree', lucide: true, run: () => { rulesEditing = true; rulesPanel = null; renderRules(); go('rules'); } },
         { id: 'file', label: 'Открыть файл', icon: 'folder-open', lucide: true },
         '-',
         { id: 'del', label: 'Удалить', icon: 'trash', danger: true, run: () => dialog('delete') }
@@ -637,25 +821,68 @@
   }
 
   let dlgEl = null;
+  /* Окна (components/ui/dialog.tsx, с 1.7): «Новый профиль» (profiles/import-profile-modal.tsx), «Настройки
+     профиля» (profile-settings-modal.tsx), подтверждения (base/base-confirm.tsx) */
+  const fieldLabel = (text, id = '') => `<label${id ? ` for="${id}"` : ''} class="px-1 text-[13px] font-medium text-muted-foreground">${text}</label>`;
+  const PASTE = '<path d="M11 14h10"/><path d="M16 4h2a2 2 0 0 1 2 2v1.344"/><path d="m17 18 4-4-4-4"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113"/><rect x="8" y="2" width="8" height="4" rx="1"/>';
+  const urlField = (id, value) => `<div data-slot="input-group" role="group" class="group/input-group border-stroke relative flex w-full rounded-xl border bg-card/50 backdrop-blur-xl transition-[color,box-shadow] outline-none min-w-0 has-[>textarea]:h-auto min-h-9 items-start"><textarea id="${id}" data-slot="input-group-control" rows="1" spellcheck="false" placeholder="https://…" class="placeholder:text-muted-foreground flex field-sizing-content w-full px-3 outline-none flex-1 resize-none rounded-none border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent max-h-24 min-h-0 py-2 font-mono text-[12.5px] leading-5 break-all md:text-[12.5px]">${esc(value)}</textarea><div role="group" data-slot="input-group-addon" data-align="inline-end" class="text-muted-foreground flex h-auto cursor-text items-center justify-center gap-2 text-sm font-medium select-none order-last pr-3 has-[>button]:mr-[-0.45rem] self-start py-1.5"><button type="button" data-slot="button" data-variant="ghost" data-size="icon-xs" aria-label="Вставить из буфера обмена" data-tip="Вставить из буфера обмена" class="inline-flex items-center justify-center whitespace-nowrap text-sm font-medium transition-all outline-none hover:bg-accent/50 text-foreground shadow-none size-6 rounded-[calc(var(--radius)-5px)] p-0 cursor-pointer">${svg(PASTE, 'size-3.5')}</button></div></div>`;
+  const textInput = (id, value, placeholder, extra = '') => `<input id="${id}" data-slot="input" value="${esc(value)}" placeholder="${placeholder}" class="file:text-foreground placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground border-stroke h-9 w-full min-w-0 rounded-xl border bg-card/50 backdrop-blur-xl px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm ${extra}">`;
+  const disclosure = (label, body) => `<div class="flex flex-col" data-disclosure><button type="button" aria-expanded="false" data-disclosure-toggle class="flex cursor-pointer items-center gap-1 self-start rounded-md px-1 py-1 text-[13px] font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60">${svg('<path d="m9 18 6-6-6-6"/>', 'size-4 transition-transform duration-200')}${label}</button><div class="overflow-hidden" hidden><div class="pt-2">${body}</div></div></div>`;
+  const downloadOptions = () => group(swRow('Обновлять через прокси', false, 'profile-use-proxy', { desc: 'Если сервер подписки недоступен без VPN' }))
+    + `<div class="flex flex-col gap-1.5">${fieldLabel('Свой User-Agent', 'profile-ua')}${textInput('profile-ua', '', 'koala-clash/1.7.3', 'font-mono text-[12.5px] md:text-[12.5px]')}</div>`;
+  const intervalSlider = () => {
+    const stops = ['Вручную', '1 ч', '6 ч', '12 ч', '1 д'], idx = 2, last = stops.length - 1, left = (i) => `calc(${(i / last) * 100}% + ${8 - (i / last) * 16}px)`;
+    return `<div class="flex flex-col gap-1.5"><div class="flex items-baseline justify-between gap-3 px-1"><span class="text-[13px] font-medium text-muted-foreground">Обновлять</span><span class="text-sm font-medium">Каждые 6 часов</span></div><div class="flex flex-col gap-2.5 px-1 pt-1"><span dir="ltr" data-orientation="horizontal" class="relative flex h-5 w-full touch-none items-center select-none data-disabled:opacity-50"><span data-orientation="horizontal" class="relative h-1.5 grow overflow-hidden rounded-full bg-foreground/10"><span data-orientation="horizontal" class="absolute h-full bg-gradient-to-r from-gradient-start-power-on to-gradient-end-power-on" style="left:0%;right:${100 - (idx / last) * 100}%"></span></span>${stops.map((s, i) => i > idx ? `<span aria-hidden="true" class="pointer-events-none absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground/30" style="left:${left(i)}"></span>` : '').join('')}<span style="position:absolute;left:${left(idx)};transform:translateX(-50%)"><span role="slider" aria-valuenow="${idx}" class="z-10 block size-4 cursor-grab rounded-full border border-stroke-power-on bg-white shadow-md outline-none transition-transform focus-visible:ring-4 focus-visible:ring-ring/40 active:cursor-grabbing active:scale-110"></span></span></span><div aria-hidden="true" class="relative h-4 text-[11px] text-muted-foreground">${stops.map((s, i) => `<span class="absolute top-0 whitespace-nowrap ${i === 0 ? 'left-0' : i === last ? 'right-0' : '-translate-x-1/2'}${i === idx ? ' text-foreground' : ''}"${i > 0 && i < last ? ` style="left:${left(i)}"` : ''}>${s}</span>`).join('')}</div></div><p class="px-1 pt-0.5 text-[13px] text-muted-foreground">Провайдер советует обновлять каждые 6 часов</p></div>`;
+  };
   function dialog(kind) {
     closeDialog();
-    const D = {
-      import: ['Импорт профиля', 'Вставьте ссылку на подписку. Профиль появится в списке и будет обновляться автоматически.', true, ['outline', 'Отмена', 'close'], ['default', 'Импортировать', 'ok-import']],
-      edit: ['Редактировать профиль', 'Название и интервал обновления подписки.', true, ['outline', 'Отмена', 'close'], ['default', 'Сохранить', 'ok-save']],
-      delete: ['Удалить профиль?', 'Профиль и его настройки будут удалены без возможности восстановления.', false, ['outline', 'Отмена', 'close'], ['destructive', 'Удалить', 'ok-delete']],
-      quit: ['Выйти из Koala Clash?', 'Подключение будет разорвано, системный прокси - отключён.', false, ['outline', 'Отмена', 'close'], ['destructive', 'Выйти', 'close']]
-    }[kind];
-    if (!D) return;
+    // В клиенте классы окна сливает tailwind-merge: своя ширина и раскладка вытесняют w-full, sm:max-w-lg и grid
+    const merge = (base, cls) => base.split(' ').filter((c) => !(c === 'w-full' && /(^| )w-/.test(cls)) && !(c === 'sm:max-w-lg' && cls.includes('sm:max-w-')) && !(c === 'grid' && /(^| )flex( |$)/.test(cls))).join(' ') + ' ' + cls;
+    const shell = (body, cls = 'w-[min(500px,calc(100%-2rem))]') => `<div data-slot="dialog-overlay" data-state="open" class="data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"></div>
+      <div role="dialog" data-slot="dialog-content" data-state="open" class="${merge('bg-card/90 dark:bg-card/50 backdrop-blur-xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl border border-stroke p-6 shadow-lg duration-200 outline-none sm:max-w-lg', cls)}">${body}</div>`;
+    const header = (title, desc = '') => `<div data-slot="dialog-header" class="flex flex-col gap-2 text-center sm:text-left"><h2 data-slot="dialog-title" class="text-lg leading-none font-semibold text-foreground">${title}</h2>${desc ? `<p data-slot="dialog-description" class="text-muted-foreground text-sm">${desc}</p>` : ''}</div>`;
+    const footer = (...btns) => `<div data-slot="dialog-footer" class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">${btns.join('')}</div>`;
+    const body = (inner, gap = 'gap-4') => `<div class="-mx-6 flex min-h-0 flex-col ${gap} overflow-y-auto px-6 pb-1 custom-scrollbar">${inner}</div>`;
+    let html = '';
+    if (kind === 'import') {
+      html = shell(header('Новый профиль').replace('class="flex flex-col', 'class="app-drag flex flex-col') + body(
+        `<div class="flex flex-col gap-1.5">${fieldLabel('Адрес подписки', 'import-url')}${urlField('import-url', '')}<button type="button" class="mt-0.5 flex max-w-full cursor-pointer items-center gap-1.5 rounded-lg border border-stroke-power-on/40 bg-gradient-to-br from-gradient-start-power-on/10 to-gradient-end-power-on/10 px-2.5 py-1 text-xs transition-colors hover:from-gradient-start-power-on/20 hover:to-gradient-end-power-on/20 self-start">${svg(PASTE, 'size-3.5 shrink-0')}<span class="truncate">Вставить <span class="font-mono">sub.koala-vpn.net</span></span></button></div>`
+        + `<div aria-hidden="true" class="flex items-center gap-3 px-1 text-xs text-muted-foreground"><span class="h-px flex-1 bg-border"></span>или<span class="h-px flex-1 bg-border"></span></div>`
+        + `<div class="flex gap-2">${button('outline', `${svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M12 12v6"/><path d="m15 15-3-3-3 3"/>')}Выбрать файл`, 'file', 'sm', 'flex-1')}${button('outline', `${svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M9 15h6"/><path d="M12 18v-6"/>')}Пустой профиль`, 'blank', 'sm', 'flex-1')}</div>`
+        + disclosure('Дополнительные настройки', `<div class="flex flex-col gap-4"><div class="flex flex-col gap-1.5">${fieldLabel('Имя', 'import-name')}${textInput('import-name', '', 'Как назовёт провайдер', 'h-9')}</div>${downloadOptions()}</div>`))
+        + footer(button('ghost', 'Отмена', 'close'), button('default', 'Импортировать', 'ok-import')), 'flex max-h-[calc(100%-4rem)] w-120 flex-col sm:max-w-none');
+    } else if (kind === 'edit') {
+      const p = PROFILES[state.profile] || PROFILES[0];
+      html = shell(`<h2 data-slot="dialog-title" class="sr-only">Настройки профиля</h2>` + body(
+        `<div class="flex items-center gap-3"><div aria-hidden="true" class="flex size-11 shrink-0 items-center justify-center rounded-full border border-stroke-power-on/50 bg-gradient-to-br from-gradient-start-power-on/40 to-gradient-end-power-on/40 text-lg font-semibold">${esc(p.name.trim()[0] || '?').toUpperCase()}</div><div class="min-w-0 flex-1"><div class="group/name relative -ml-2.5 inline-grid max-w-full"><span aria-hidden="true" class="invisible col-start-1 row-start-1 h-9 min-w-24 overflow-hidden border border-transparent pr-8 pl-2.5 text-lg font-semibold whitespace-pre">${esc(p.name)}</span>${textInput('profile-name', p.name, '', 'col-start-1 row-start-1 h-9 border-transparent bg-transparent pr-8 pl-2.5 text-lg font-semibold shadow-none backdrop-blur-none md:text-lg hover:border-stroke hover:bg-card/50 focus-visible:border-stroke focus-visible:bg-card/50').replace(' border-stroke h-9 w-full', ' w-full').replace(' bg-card/50 backdrop-blur-xl px-3', ' px-3')}${svg(LUCIDE.pencil, 'pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground group-focus-within/name:opacity-0')}</div><p class="text-[13px] text-muted-foreground">Обновлено 2 часа назад</p></div></div>`
+        + `<div class="flex flex-col gap-1.5">${fieldLabel('Адрес подписки', 'profile-url')}${urlField('profile-url', 'https://sub.koala-vpn.net/api/v1/client/subscribe?token=3f9c2a7e')}</div>`
+        + intervalSlider()
+        + disclosure('Дополнительные настройки', `<div class="flex flex-col gap-4">${downloadOptions()}</div>`), 'gap-5')
+        + footer(button('ghost', 'Отмена', 'close'), button('default', 'Сохранить', 'ok-save')), 'flex max-h-[calc(100%-4rem)] w-120 flex-col sm:max-w-none');
+    } else {
+      const D = {
+        delete: ['Удалить профиль?', 'Профиль и его настройки будут удалены без возможности восстановления.', ['destructive', 'Удалить', 'ok-delete']],
+        quit: ['Выйти из Koala Clash?', 'Подключение будет разорвано, системный прокси - отключён.', ['destructive', 'Выйти', 'close']]
+      }[kind];
+      if (!D) return;
+      html = shell(header(D[0], D[1]) + footer(button('ghost', 'Отмена', 'close'), button(...D[2])).replace('sm:justify-end"', 'sm:justify-end sm:flex-wrap"'));
+    }
     dlgEl = document.createElement('div');
-    dlgEl.innerHTML = `<div data-slot="dialog-overlay" data-state="open" class="data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"></div>
-      <div role="dialog" data-slot="dialog-content" data-state="open" class="bg-card/50 backdrop-blur-xl data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl border border-stroke p-6 shadow-lg duration-200 outline-none sm:max-w-lg">
-        <div data-slot="dialog-header" class="flex flex-col gap-2 text-center sm:text-left"><h2 data-slot="dialog-title" class="text-lg leading-none font-semibold text-foreground">${D[0]}</h2><p data-slot="dialog-description" class="text-foreground/60 text-sm">${D[1]}</p></div>
-        ${D[2] ? `<div data-slot="input-group" role="group" class="group/input-group border-stroke relative flex w-full items-center rounded-xl border bg-card/50 backdrop-blur-xl transition-[color,box-shadow] outline-none h-9"><input data-slot="input-group-control" placeholder="${kind === 'edit' ? 'Koala VPN · Premium' : 'https://...'}" class="flex-1 rounded-none border-0 bg-transparent px-3 text-sm shadow-none outline-none"></div>` : ''}
-        <div data-slot="dialog-footer" class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">${button(D[3][0], D[3][1], D[3][2], 'default')}${button(D[4][0], D[4][1], D[4][2], 'default')}</div>
-        <button data-act="close" class="ring-offset-background absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 cursor-pointer">${svg(LUCIDE.x)}</button>
-      </div>`;
+    dlgEl.innerHTML = html;
     portal.appendChild(dlgEl);
     dlgEl.querySelector('[data-slot=dialog-overlay]').onclick = closeDialog;
+    dlgEl.addEventListener('click', (e) => {
+      const d = e.target.closest('[data-disclosure-toggle]');
+      if (d) {
+        const open = d.getAttribute('aria-expanded') !== 'true';
+        d.setAttribute('aria-expanded', String(open));
+        d.querySelector('svg').classList.toggle('rotate-90', open);
+        d.nextElementSibling.hidden = !open;
+        return;
+      }
+      const s = e.target.closest('[data-switch]');
+      if (s) { const on = s.dataset.state !== 'checked'; s.dataset.state = on ? 'checked' : 'unchecked'; s.firstElementChild.dataset.state = s.dataset.state; }
+    });
   }
   function closeDialog() { dlgEl?.remove(); dlgEl = null; }
 
@@ -676,6 +903,10 @@
     else if (act === 'refresh-profile') { a.classList.add('kt-spin'); setTimeout(() => { a.classList.remove('kt-spin'); toast('Подписка обновлена', 'success'); }, 900); }
     else if (act === 'support') toast('Откроется чат поддержки', 'info');
     else if (act === 'close-all') toast('Все подключения закрыты', 'info');
+    else if (act === 'rules-edit') { rulesEditing = true; renderRules(); rulesHeader(); }
+    else if (act === 'rules-close') { rulesEditing = false; rulesPanel = null; renderRules(); rulesHeader(); }
+    else if (act === 'rules-yaml') toast('YAML-редактор в макете не показан', 'info');
+    else if (act === 'resources') toast('Ресурсы: наборы правил и базы GeoIP', 'info');
   });
   $('hdrAction').onclick = () => toast(state.page === 'proxies' ? 'Задержки обновлены' : 'Данные обновлены', 'info');
   document.querySelectorAll('[data-wc]').forEach((b) => b.onclick = () => {

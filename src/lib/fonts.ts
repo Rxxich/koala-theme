@@ -150,11 +150,11 @@ const FALLBACK: Record<'sans' | 'mono', string> = {
 };
 
 /**
- * Стек шрифтов: выбранный, затем системные, в конце шрифты эмодзи. twemoji (картинки флагов, шрифт
- * клиента) - только там, где флаги нужны (flags): у клиента он стоит лишь у названий серверов
- * (.flag-emoji), а в общем стеке превращал бы буквы NL, DE в флаги во всех текстах, например в описании сервера
+ * Стек шрифтов: выбранный, затем системные, в конце шрифты эмодзи - в том же порядке, что у клиента
+ * (assets/emoji.css). twemoji - шрифт клиента с картинками флагов: с 1.7 он в общем стеке и подключён
+ * только для символов флагов, поэтому без него в стеке темы флаги в Windows показывались буквами (NL, DE)
  */
-export function fontStack(family: string, kind: 'sans' | 'mono', flags = false): string {
+export function fontStack(family: string, kind: 'sans' | 'mono'): string {
   const f = family.trim().replace(/["\\;{}]/g, '');
-  return `"${f}", ${FALLBACK[kind]}, ${flags ? "'Apple Color Emoji', 'twemoji'" : "'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol'"}`;
+  return `"${f}", ${FALLBACK[kind]}, 'Apple Color Emoji', 'twemoji', 'Segoe UI Emoji', 'Segoe UI Symbol'`;
 }
