@@ -27,13 +27,15 @@ function loadSaved(): ThemeConfig {
   return defaultConfig();
 }
 
-function loadUi(): { section: Section; page: PreviewPage; dark: boolean } {
-  const ui = { section: 'palette' as Section, page: 'home' as PreviewPage, dark: true };
+interface SavedUi { section: Section; page: PreviewPage; dark: boolean; sub: Partial<Record<Section, string>> }
+function loadUi(): SavedUi {
+  const ui: SavedUi = { section: 'palette', page: 'home', dark: true, sub: {} };
   try {
     const v = JSON.parse(readLocal(UI_KEY) || 'null');
     if (SECTIONS.includes(v?.section)) ui.section = v.section;
     if (PAGES.includes(v?.page)) ui.page = v.page;
     if (typeof v?.dark === 'boolean') ui.dark = v.dark;
+    if (v?.sub && typeof v.sub === 'object') ui.sub = v.sub;
   } catch { /* повреждённые данные - с начала */ }
   return ui;
 }
@@ -47,6 +49,8 @@ interface State {
 
   tab: Tab;
   section: Section;
+  /** Открытая вкладка внутри раздела (useSubTab) */
+  sub: Partial<Record<Section, string>>;
   dark: boolean;
   page: PreviewPage;
   power: PowerState;
@@ -64,7 +68,7 @@ interface State {
   replace: (cfg: ThemeConfig, label?: string) => void;
   undo: () => void;
   redo: () => void;
-  set: (patch: Partial<Pick<State, 'tab' | 'section' | 'dark' | 'page' | 'power' | 'sidebar' | 'paletteOpen' | 'exportOpen' | 'viewing' | 'spot'>>) => void;
+  set: (patch: Partial<Pick<State, 'tab' | 'section' | 'sub' | 'dark' | 'page' | 'power' | 'sidebar' | 'paletteOpen' | 'exportOpen' | 'viewing' | 'spot'>>) => void;
   notify: (text: string) => void;
 }
 
@@ -126,17 +130,23 @@ export const useStore = create<State>((set, get) => ({
   }
 }));
 
-// Автосохранение темы в браузере
+// Автосохранение темы в браузере. Закрытие и уход со вкладки сохраняют сразу, не дожидаясь паузы в правках
 let saveTimer = 0;
+const saveNow = () => {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer);
+  saveTimer = 0;
+  writeLocal(STORAGE_KEY, JSON.stringify(useStore.getState().config));
+};
+window.addEventListener('pagehide', saveNow);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
 useStore.subscribe((s, prev) => {
-  if (s.section !== prev.section || s.page !== prev.page || s.dark !== prev.dark) {
-    writeLocal(UI_KEY, JSON.stringify({ section: s.section, page: s.page, dark: s.dark }));
+  if (s.section !== prev.section || s.sub !== prev.sub || s.page !== prev.page || s.dark !== prev.dark) {
+    writeLocal(UI_KEY, JSON.stringify({ section: s.section, sub: s.sub, page: s.page, dark: s.dark }));
   }
   if (s.config === prev.config) return;
   clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s.config)); } catch { /* нет места */ }
-  }, 300);
+  saveTimer = window.setTimeout(saveNow, 300);
 });
 
 /** Схема, которую сейчас редактируют: совпадает с режимом превью, если тема двухрежимная */

@@ -8,10 +8,14 @@ import { Popover, cx } from './ui';
 import { readLocal, writeLocal } from '../lib/storage';
 
 const RECENT_KEY = 'koala-theme:recent-colors';
-type Format = 'hex' | 'rgb' | 'hsl' | 'oklch';
+const FORMATS = ['hex', 'rgb', 'hsl', 'oklch'] as const;
+type Format = (typeof FORMATS)[number];
 
 function loadRecent(): string[] {
-  try { return JSON.parse(readLocal(RECENT_KEY) || '[]').slice(0, 12); } catch { return []; }
+  try {
+    const list: unknown = JSON.parse(readLocal(RECENT_KEY) || '[]');
+    return Array.isArray(list) ? list.filter((c) => typeof c === 'string').slice(0, 12) : [];
+  } catch { return []; }
 }
 function pushRecent(c: string) {
   try {
@@ -45,7 +49,7 @@ export function ColorPicker({ value, onChange, swatches = [], alpha = true }: Pi
   const parsed = parseColor(value) ?? { r: 0, g: 0, b: 0, a: 1 };
   const [hsv, setHsv] = useState<HSV>(() => rgbToHsv(parsed));
   const [a, setA] = useState(parsed.a);
-  const [format, setFormat] = useState<Format>(() => (readLocal('koala-theme:color-format') as Format) || 'hex');
+  const [format, setFormat] = useState<Format>(() => FORMATS.find((f) => f === readLocal('koala-theme:color-format')) ?? 'hex');
   const [text, setText] = useState<string | null>(null);
   const [recent, setRecent] = useState(loadRecent);
   const lastOut = useRef(value);
@@ -119,7 +123,7 @@ export function ColorPicker({ value, onChange, swatches = [], alpha = true }: Pi
       </div>
       <div className="cp-input">
         <div className="cp-formats">
-          {(['hex', 'rgb', 'hsl', 'oklch'] as Format[]).map((f) => (
+          {FORMATS.map((f) => (
             <button key={f} type="button" className={cx(format === f && 'active')} onClick={() => { setFormat(f); setText(null); writeLocal('koala-theme:color-format', f); }}>{f.toUpperCase()}</button>
           ))}
         </div>

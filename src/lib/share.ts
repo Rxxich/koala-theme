@@ -1,6 +1,6 @@
 // Скачивание, буфер обмена, ссылка "Поделиться" (конфиг сжат в адресе после #) и импорт файлов.
 
-import { sanitizeConfig } from './defaults';
+import { isThemeConfig, sanitizeConfig } from './defaults';
 import { decodeConfig } from './generator';
 import type { ThemeConfig } from './types';
 
@@ -31,6 +31,18 @@ export async function copyText(text: string): Promise<boolean> {
     ta.remove();
     return ok;
   }
+}
+
+const themeCache = new Map<string, string>();
+/** CSS готовой темы из галереи */
+export async function fetchTheme(file: string): Promise<string> {
+  const ready = themeCache.get(file);
+  if (ready !== undefined) return ready;
+  const r = await fetch(file);
+  if (!r.ok) throw new Error(`${file}: ${r.status}`);
+  const css = await r.text();
+  themeCache.set(file, css);
+  return css;
 }
 
 /** Имя файла из названия темы: "Моя тема" → koala-moya-tema.css */
@@ -68,7 +80,8 @@ export async function decodeShare(hash: string): Promise<ThemeConfig | null> {
   try {
     const kind = hash[0], data = fromB64Url(hash.slice(1));
     const bytes = kind === 'z' ? await pipe(data, new DecompressionStream('deflate-raw')) : data;
-    return sanitizeConfig(JSON.parse(new TextDecoder().decode(bytes)));
+    const raw: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    return isThemeConfig(raw) ? sanitizeConfig(raw) : null;
   } catch {
     return null;
   }
@@ -86,18 +99,16 @@ export type ImportResult = { ok: true; config: ThemeConfig } | { ok: false; erro
 export function importText(text: string): ImportResult {
   const trimmed = text.trim();
   if (trimmed.startsWith('{')) {
-    try { return { ok: true, config: sanitizeConfig(JSON.parse(trimmed)) }; } catch { return { ok: false, error: 'Не удалось прочитать JSON' }; }
+    let raw: unknown;
+    try { raw = JSON.parse(trimmed); } catch { return { ok: false, error: 'Не удалось прочитать JSON' }; }
+    return isThemeConfig(raw) ? { ok: true, config: sanitizeConfig(raw) } : { ok: false, error: 'Это не файл настроек koala-theme' };
   }
   const embedded = decodeConfig(trimmed);
-  if (embedded) return { ok: true, config: sanitizeConfig(embedded) };
+  if (isThemeConfig(embedded)) return { ok: true, config: sanitizeConfig(embedded) };
   return { ok: false, error: 'В файле нет настроек koala-theme. Импортировать можно только темы, собранные в конструкторе (.css) или файл настроек (.json)' };
 }
 
-export function readFile(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result));
-    r.onerror = () => reject(r.error);
-    r.readAsText(file);
-  });
+/** Открыть файл темы: из кнопки «Импорт» и перетаскиванием в окно */
+export async function importFile(file: File): Promise<ImportResult> {
+  try { return importText(await file.text()); } catch { return { ok: false, error: 'Не удалось прочитать файл' }; }
 }

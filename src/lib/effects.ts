@@ -52,26 +52,12 @@ export function clickRules(cfg: ThemeConfig, rule: RuleFn): { css: string; props
       css += rule(`${T}::after`, [...base, 'opacity: 0', '--kt-rip: 115%', `background: ${ring('var(--kt-rip)')}`, `transition: --kt-rip ${d} ${ease}, opacity ${d} linear`]);
       css += rule(press, ['--kt-rip: 0%', 'opacity: 1', 'transition: none']);
       break;
-    case 'double':
-      css += rule(`${T}::after`, [...base, 'opacity: 0', '--kt-rip: 130%', `background: ${ring('var(--kt-rip)')}, ${ring('calc(var(--kt-rip) * 0.62)')}`, `transition: --kt-rip ${d} ${ease}, opacity ${d} linear`]);
-      css += rule(press, ['--kt-rip: 0%', 'opacity: 1', 'transition: none']);
-      break;
     case 'ripple':
-      css += rule(`${T}::after`, [...base, 'opacity: 0', '--kt-rip: 115%', `background: radial-gradient(circle farthest-corner at 50% 50%, ${c()} 0 var(--kt-rip), transparent calc(var(--kt-rip) + 1px))`, `transition: --kt-rip ${d} ${ease}, opacity ${d} ease-in`]);
+      css += rule(`${T}::after`, [...base, 'opacity: 0', '--kt-rip: 115%', `background: radial-gradient(circle farthest-corner at 50% 50%, ${c()} 0 calc(var(--kt-rip) - 26%), ${c(0.5)} calc(var(--kt-rip) - 9%), transparent var(--kt-rip))`, `transition: --kt-rip ${d} ${ease}, opacity ${d} ease-in`]);
       css += rule(press, ['--kt-rip: 0%', 'opacity: 1', 'transition: none']);
-      break;
-    case 'flash':
-      css += rule(`${T}::after`, [...base, 'opacity: 0', `background: ${c()}`, `transition: opacity ${d} ease-out`]);
-      css += rule(press, ['opacity: 1', 'transition: none']);
-      props.length = 0;
       break;
     case 'glow':
       css += rule(`${T}::after`, [...base, 'opacity: 0', `box-shadow: inset 0 0 ${sz * 1.6}px ${c(1.3)}, inset 0 0 0 1.5px ${c(1.6)}`, `transition: opacity ${d} ease-out`]);
-      css += rule(press, ['opacity: 1', 'transition: none']);
-      props.length = 0;
-      break;
-    case 'border':
-      css += rule(`${T}::after`, [...base, 'opacity: 0', `box-shadow: inset 0 0 0 ${Math.max(1, Math.round(sz / 6))}px ${c(2)}`, `transition: opacity ${d} ease-out`]);
       css += rule(press, ['opacity: 1', 'transition: none']);
       props.length = 0;
       break;
@@ -82,44 +68,27 @@ export function clickRules(cfg: ThemeConfig, rule: RuleFn): { css: string; props
       css += rule(press, ['--kt-shine: -70%', 'opacity: 1', 'transition: none']);
       props.splice(0, 1, '--kt-shine');
       break;
-    case 'sparks':
-    case 'confetti': {
-      // Искры разлетаются из центра по эллипсу (карточки широкие) и гаснут. --kt-rip - доля пути
-      const cols = m.click === 'sparks' ? [c(1.6), c(1)]
-        : ['var(--gradient-start-power-on)', 'var(--gradient-end-power-on)', 'var(--primary)', 'var(--foreground)'].map((x) => `color-mix(in srgb, ${x} ${Math.min(100, m.clickOpacity * 1.8)}%, transparent)`);
-      css += rule(`${T}::after`, [...base, 'opacity: 0', '--kt-rip: 100%', `background: ${sparkLayers(cols, Math.max(1.5, sz / 5))}`,
-        `transition: --kt-rip ${d} cubic-bezier(0.15, 0.8, 0.3, 1), opacity ${d} cubic-bezier(0.6, 0, 0.9, 0.4)`]);
+    case 'double': {
+      // Две волны подряд: вторая отстаёт на треть пути. Радиус растёт дальше края, чтобы и она дошла до него
+      const far = 'calc(var(--kt-rip) - 34%)', near = (r: string, k: number) => `transparent calc(${r} - ${sz}px), ${c(k)} calc(${r} - 3px), transparent ${r}`;
+      css += rule(`${T}::after`, [...base, 'opacity: 0', '--kt-rip: 150%', `background: radial-gradient(circle farthest-corner at 50% 50%, ${near('var(--kt-rip)', 1)}), radial-gradient(circle farthest-corner at 50% 50%, ${near(far, 0.7)})`, `transition: --kt-rip ${d} ${ease}, opacity ${d} ease-in`]);
       css += rule(press, ['--kt-rip: 0%', 'opacity: 1', 'transition: none']);
       break;
     }
-    case 'corners': {
-      // Прицел: уголки сжимаются к центру, пока кнопка зажата, и разлетаются к краям карточки.
-      // Карточки низкие и широкие: по высоте уголки короче и сжимаются вдвое меньше
-      const bar = `linear-gradient(${c(2)}, ${c(2)})`;
-      const L = sz + 4, ax = 'var(--kt-rip)', ay = 'calc(var(--kt-rip) * 0.5)';
-      const layers = [['left', 'top'], ['right', 'top'], ['left', 'bottom'], ['right', 'bottom']]
-        .flatMap(([x, y]) => [`${bar} ${x} ${ax} ${y} ${ay} / ${L}px 2px no-repeat`, `${bar} ${x} ${ax} ${y} ${ay} / 2px min(${L}px, 24%) no-repeat`]);
-      css += rule(`${T}::after`, [...base, 'opacity: 0', '--kt-rip: 0%', `background: ${layers.join(', ')}`,
-        `transition: --kt-rip ${d} cubic-bezier(0.2, 0.9, 0.25, 1), opacity ${d} cubic-bezier(0.7, 0, 0.85, 0.3)`]);
-      css += rule(press, ['--kt-rip: 22%', 'opacity: 1', 'transition: none']);
-      break;
-    }
-    case 'scan':
-      // Скан: яркая вертикальная линия проходит слева направо, за ней тянется шлейф
-      css += rule(`${T}::after`, [...base, 'opacity: 0', '--kt-shine: 115%',
-        `background: linear-gradient(90deg, transparent calc(var(--kt-shine) - ${sz + 8}%), ${c(0.45)} calc(var(--kt-shine) - 1.5%), ${c(2)} var(--kt-shine), transparent calc(var(--kt-shine) + 0.8%))`,
-        `transition: --kt-shine ${d} cubic-bezier(0.25, 0.1, 0.25, 1), opacity 0s linear ${d}`]);
-      css += rule(press, ['--kt-shine: -2%', 'opacity: 1', 'transition: none']);
-      props.splice(0, 1, '--kt-shine');
-      break;
     case 'fill':
-      // Заливка: цвет наплывает слева направо и растворяется
-      css += rule(`${T}::after`, [...base, 'opacity: 0', '--kt-shine: 130%',
-        `background: linear-gradient(90deg, ${c(1.2)} calc(var(--kt-shine) - 30%), ${c(0.6)} var(--kt-shine), transparent calc(var(--kt-shine) + 0.5%))`,
-        `transition: --kt-shine ${d} ${ease}, opacity ${d} cubic-bezier(0.6, 0, 0.9, 0.4)`]);
+      // Цвет заливает карточку слева направо и тает
+      css += rule(`${T}::after`, [...base, 'opacity: 0', '--kt-shine: 150%', `background: linear-gradient(100deg, ${c(0.75)} calc(var(--kt-shine) - 55%), transparent var(--kt-shine))`, `transition: --kt-shine ${d} ${ease}, opacity ${d} cubic-bezier(0.3, 0, 0.6, 1)`]);
       css += rule(press, ['--kt-shine: 0%', 'opacity: 1', 'transition: none']);
       props.splice(0, 1, '--kt-shine');
       break;
+    case 'orbit': {
+      // Свет один раз обегает рамку. Слой виден только у края: середину вырезает маска
+      const w = Math.max(1, Math.round(sz / 7));
+      css += rule(`${T}::after`, [...base, 'opacity: 0', '--kt-rip: 130%', `padding: ${w}px`, `background: conic-gradient(from -30deg, transparent calc(var(--kt-rip) - 38%), ${c(2.2)} var(--kt-rip), transparent calc(var(--kt-rip) + 1%))`,
+        '-webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0)', 'mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0)', `transition: --kt-rip ${d} cubic-bezier(0.35, 0, 0.3, 1), opacity 0s linear ${d}`]);
+      css += rule(press, ['--kt-rip: 0%', 'opacity: 1', 'transition: none']);
+      break;
+    }
     case 'echo': {
       // Эхо: кольцо расходится наружу от рамки. Рисуется контуром самого элемента - его не обрезает
       // overflow: hidden. Переход дописан к "all", чтобы не потерять переходы клиента
@@ -134,18 +103,8 @@ export function clickRules(cfg: ThemeConfig, rule: RuleFn): { css: string; props
   return { css, props };
 }
 
-/** Искры: десять точек вокруг центра. Позиция - доля свободного места, при --kt-rip: 0% все в центре */
-function sparkLayers(cols: string[], r: number): string {
-  return Array.from({ length: 10 }, (_, i) => {
-    const a = (i / 10) * Math.PI * 2 + 0.3;
-    const x = Math.round(Math.cos(a) * 46) / 100, y = Math.round(Math.sin(a) * 92) / 100;
-    const rr = Math.round((i % 2 ? r * 0.65 : r) * 10) / 10, box = Math.ceil(rr * 2 + 2);
-    return `radial-gradient(circle, ${cols[i % cols.length]} 0 ${rr}px, transparent ${rr + 0.8}px) calc(50% + ${x} * var(--kt-rip)) calc(50% + ${y} * var(--kt-rip)) / ${box}px ${box}px no-repeat`;
-  }).join(', ');
-}
-
 /**
- * Подсветка по пингу в меню трея. Строка ниже карточки главного окна (около 30px): свечение уже, точка
+ * Подсветка по пингу в меню трея. Строка ниже карточки главного окна (около 30px): точка
  * стоит слева посередине и отодвигает название. Подсветка - под текстом: isolation даёт строке свой слой,
  * и z-index: -1 кладёт её поверх фона строки (у выбранной он свой), но под кнопками. Во время проверки
  * клиент ставит вместо задержки значок загрузки - подсветка гаснет до ответа
@@ -159,7 +118,6 @@ function trayPingRules(f: ThemeConfig['fun'], rule: RuleFn, delay: string, digit
   let css = inPlace ? '' : rule(row, ['position: relative', 'isolation: isolate']);
   // Полоска - не у края: при скруглении больше половины высоты строка почти круглая с торцов, и угол срезал её в серп
   if (f.ping === 'bar') css += rule(`${row}::after`, [...base, 'left: 4px', 'top: 22%', 'bottom: 22%', 'width: 3px', 'border-radius: 3px', 'background: var(--kt-ping)', 'box-shadow: 0 0 6px var(--kt-ping)']);
-  if (f.ping === 'glow') css += rule(`${row}::after`, [...base, 'inset: 0', 'border-radius: inherit', 'box-shadow: inset 0 0 12px -4px var(--kt-ping)']);
   if (f.ping === 'tint') css += rule(`${row}::after`, [...base, 'inset: 0', 'border-radius: inherit', 'background: linear-gradient(90deg, color-mix(in srgb, var(--kt-ping) 16%, transparent), transparent 65%)']);
   if (f.ping === 'dot' && !inPlace) {
     css += rule(`${row}::after`, [...base, 'left: 7px', `top: calc(50% - ${d / 2}px)`, `width: ${d}px`, `height: ${d}px`, 'border-radius: 50%', 'background: var(--kt-ping)', `box-shadow: 0 0 ${d}px var(--kt-ping)`]);
@@ -215,7 +173,6 @@ export function funRules(cfg: ThemeConfig, rule: RuleFn): { css: string; keyfram
       css += rule(content, ['position: relative']);
       css += rule(`${content}::after`, [...base, 'left: var(--kt-frame, 0px)', 'top: 22%', 'bottom: 22%', 'width: 3px', 'border-radius: 0 3px 3px 0', 'background: var(--kt-ping)', 'box-shadow: 0 0 8px var(--kt-ping)']);
     }
-    if (f.ping === 'glow') css += rule(sel, [...base, 'inset: 0', 'border-radius: inherit', 'box-shadow: inset 0 0 20px -6px var(--kt-ping)']);
     // Точка. На месте пинга цифры гасит font-size: 0, точка - ::before самого числа, цвет - его
     // (text-success...). Во время проверки число скрыто (invisible) вместе с точкой, крутится значок
     // загрузки. Без анимации: в стеклянной карточке она заставляла пересчитывать стекло каждый кадр
@@ -253,10 +210,11 @@ export function funRules(cfg: ThemeConfig, rule: RuleFn): { css: string; keyfram
   if (f.reactive) {
     const k = f.reactiveStrength;
     css += rule(`${P} .main::before`, ['content: ""', 'position: fixed', 'inset: 0', 'z-index: -1', 'pointer-events: none', 'opacity: 0',
-      `background: radial-gradient(60% 55% at 50% 52%, color-mix(in srgb, var(--gradient-end-power-on) ${Math.round(k * 0.55)}%, transparent), transparent 70%), radial-gradient(40% 35% at 50% 50%, color-mix(in srgb, var(--gradient-start-power-on) ${Math.round(k * 0.35)}%, transparent), transparent 70%)`,
+      // Свет гаснет по плавной кривой: у прямой был виден круг, где он кончается
+      `background: radial-gradient(78% 72% at 50% 54%, ${[1, 0.8, 0.5, 0.26, 0.11, 0.03, 0].map((a, i) => `color-mix(in srgb, var(--gradient-end-power-on) ${Math.round(k * 0.46 * a * 10) / 10}%, transparent) ${Math.round(i * 16.7)}%`).join(', ')})`,
       'transition: opacity 1.4s ease']);
     css += rule(`${P} .main:has(${POWER_ON})::before`, ['opacity: 1', `animation: kt-reactive ${pace(4, 'ease-in-out', 1, 20)} infinite alternate`]);
-    kf.reactive = 'from { transform: scale(1); filter: hue-rotate(0deg); } to { transform: scale(1.08); filter: hue-rotate(18deg); }';
+    kf.reactive = 'from { transform: scale(1); } to { transform: scale(1.08); }';
   }
 
   if (f.runningBorder) {
@@ -275,10 +233,5 @@ export function funRules(cfg: ThemeConfig, rule: RuleFn): { css: string; keyfram
     kf.ang = 'to { --kt-ang: 360deg; }';
   }
 
-  if (f.breathing) {
-    // Анимация kt-breath - в генераторе (selectedAnims), одним списком с бликом и появлением карточек
-    css += rule(SELECTED, ['outline: 2px solid color-mix(in srgb, var(--primary) 40%, transparent)', 'outline-offset: 0']);
-    kf.breath = '0%, 100% { outline-color: color-mix(in srgb, var(--primary) 0%, transparent); outline-offset: 0; } 50% { outline-color: color-mix(in srgb, var(--primary) 45%, transparent); outline-offset: 3px; }';
-  }
   return { css, keyframes: kf, props };
 }

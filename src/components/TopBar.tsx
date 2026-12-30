@@ -6,7 +6,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useStore, type Tab } from '../state/store';
 import { defaultConfig } from '../lib/defaults';
 import { randomTheme } from '../lib/random';
-import { copyText, importText, readFile, shareUrl } from '../lib/share';
+import { copyText, importFile, shareUrl } from '../lib/share';
 import { Button, cx } from './ui';
 
 const TABS: { id: Tab; label: string }[] = [
@@ -38,7 +38,7 @@ export function TopBar() {
 
   const onFile = async (f: File | undefined) => {
     if (!f) return;
-    const res = importText(await readFile(f));
+    const res = await importFile(f);
     if (res.ok) { replace(res.config, `Тема «${res.config.name}» загружена`); set({ tab: 'editor' }); }
     else notify(res.error);
     if (file.current) file.current.value = '';

@@ -70,8 +70,8 @@ html:root {
     --bn-ease-out: cubic-bezier(0.32, 0.72, 0, 1);
     --bn-spring: linear(0, 0.13 4%, 0.46 9%, 0.79 15%, 0.96 20%, 1.04 26%, 1.06 31%, 1.04 38%, 1.01 46%, 0.995 58%, 1);
 
-    --bn-font: "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif;
-    --bn-font-display: "Segoe UI Variable Display", "Segoe UI", -apple-system, system-ui, sans-serif;
+    --bn-font: "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif, 'Apple Color Emoji', 'twemoji';
+    --bn-font-display: "Segoe UI Variable Display", "Segoe UI", -apple-system, system-ui, sans-serif, 'Apple Color Emoji', 'twemoji';
 
     /* Свет сверху на панели под курсором */
     --bn-spot: radial-gradient(120% 80% at 50% -20%, rgba(255, 255, 255, 0.05), transparent 60%);
@@ -182,7 +182,7 @@ html:root {
    ===================================================================== */
 
 :root [data-slot="card"],
-:root div.rounded-2xl[class*="bg-card/"]:not([data-slot]):not([class*="grid-cols-[1fr_auto"]),
+:root div.rounded-2xl:is([class*="bg-card/"], .bg-map-panel):not([data-slot]):not([class*="grid-cols-[1fr_auto"]),
 :root [data-slot="accordion"].rounded-xl.border,
 :root .driver-popover {
     background: var(--bn-panel) !important;
@@ -303,32 +303,32 @@ html:root {
 }
 
 /* Выбор группы - строка во всю ширину */
-:root div.flag-emoji:has(> [data-guide="home-group-selector"]) {
+:root div:has(> [data-guide="home-group-selector"]) {
     max-width: none !important;
     max-height: none !important;
 }
 
-:root div.rounded-2xl[class*="hover:bg-card/70"]:not([data-slot]) {
+:root [data-guide="home-group-selector"] > div.rounded-2xl:not([data-slot]) {
     height: 46px !important;
     padding: 0 10px 0 16px !important;
     transition: background var(--bn-fast) var(--bn-ease), border-color var(--bn-fast) var(--bn-ease), scale var(--bn-fast) var(--bn-ease) !important;
 }
 
-:root div.rounded-2xl[class*="hover:bg-card/70"]:not([data-slot]):hover {
+:root [data-guide="home-group-selector"] > div.rounded-2xl:not([data-slot]):hover {
     background: var(--bn-spot), var(--bn-panel-2) !important;
     border-color: var(--bn-line-2) !important;
 }
 
-:root div.rounded-2xl[class*="hover:bg-card/70"]:not([data-slot]):active {
+:root [data-guide="home-group-selector"] > div.rounded-2xl:not([data-slot]):active {
     scale: 0.99;
 }
 
-:root div.rounded-2xl[class*="hover:bg-card/70"]:not([data-slot]) > svg {
+:root [data-guide="home-group-selector"] > div.rounded-2xl:not([data-slot]) > svg {
     color: var(--bn-muted);
     transition: translate var(--bn-base) var(--bn-ease-out), color var(--bn-fast);
 }
 
-:root div.rounded-2xl[class*="hover:bg-card/70"]:not([data-slot]):hover > svg {
+:root [data-guide="home-group-selector"] > div.rounded-2xl:not([data-slot]):hover > svg {
     translate: 3px 0;
     color: var(--bn-text);
 }
@@ -473,7 +473,7 @@ html:root {
 }
 
 /* Закреплённый сервер - янтарная рамка */
-:root [data-slot="card"].cursor-pointer.overflow-hidden:not(.isolate)[class*="bg-amber-500"] {
+:root [data-slot="card"].cursor-pointer.overflow-hidden:not(.isolate):is([class*="bg-warning/8"], [class*="bg-amber-500"]) {
     background: var(--bn-panel) !important;
     border-color: rgba(251, 191, 36, 0.45) !important;
 }

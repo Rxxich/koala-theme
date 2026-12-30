@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Palette, Image, Layers, SunDim, Power, Sparkles, Type, Flag, SlidersHorizontal, Code2, Wand2 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useStore, type Section } from './state/store';
-import { decodeShare, importText, readFile } from './lib/share';
+import { decodeShare, importFile } from './lib/share';
 import { TopBar } from './components/TopBar';
 import { Stage } from './components/Stage';
 import { Gallery } from './components/Gallery';
@@ -10,9 +10,12 @@ import { Install } from './components/Install';
 import { ExportModal } from './components/ExportModal';
 import { PalettePanel } from './components/panels/PalettePanel';
 import { BackgroundPanel } from './components/panels/BackgroundPanel';
-import { SurfacesPanel, ShadowsPanel } from './components/panels/SurfacesPanel';
-import { PowerPanel, MotionPanel } from './components/panels/PowerPanel';
-import { FontsPanel, FlagsPanel } from './components/panels/FontsPanel';
+import { SurfacesPanel } from './components/panels/SurfacesPanel';
+import { ShadowsPanel } from './components/panels/ShadowsPanel';
+import { PowerPanel } from './components/panels/PowerPanel';
+import { MotionPanel } from './components/panels/MotionPanel';
+import { FontsPanel } from './components/panels/FontsPanel';
+import { FlagsPanel } from './components/panels/FlagsPanel';
 import { ExtrasPanel, CodePanel } from './components/panels/ExtrasPanel';
 import { FunPanel } from './components/panels/FunPanel';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -57,15 +60,16 @@ export default function App() {
     if (!m) return;
     decodeShare(m[1]).then((cfg) => {
       if (cfg) replace(cfg, `Открыта тема «${cfg.name}» по ссылке`);
+      else notify('Ссылка на тему повреждена или обрезана');
       history.replaceState(null, '', location.pathname + location.search);
     });
-  }, [replace]);
+  }, [replace, notify]);
 
   // Горячие клавиши: отмена и повтор
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.closest('input, textarea, select, [contenteditable]')) return;
+      // В полях с текстом отмена своя. Ползунок - тоже input, но после него отменяют тему
+      if ((e.target as HTMLElement).closest('input:not([type="range"]), textarea, [contenteditable]')) return;
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); redo(); }
     };
@@ -79,7 +83,7 @@ export default function App() {
     setDragOver(false);
     const f = e.dataTransfer.files?.[0];
     if (!f) return;
-    const res = importText(await readFile(f));
+    const res = await importFile(f);
     if (res.ok) { replace(res.config, `Тема «${res.config.name}» загружена`); set({ tab: 'editor' }); } else notify(res.error);
   };
 

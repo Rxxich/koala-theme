@@ -5,57 +5,34 @@ import { Eye, Download, Wand2, Sparkles } from 'lucide-react';
 import { useStore } from '../state/store';
 import { GALLERY, type GalleryTheme } from '../data/themes';
 import { PRESETS } from '../data/presets';
-import { bgPreview } from '../lib/generator';
-import { downloadText } from '../lib/share';
-import type { ThemeConfig } from '../lib/types';
+import { downloadText, fetchTheme } from '../lib/share';
 import { Button, cx } from './ui';
 
-interface ThumbColors { bg: string; card: string; primary: string; a: string; b: string; fg?: string; stroke?: string }
-
-/** Миниатюра окна клиента в цветах темы */
-export function Thumb({ c, background, radius = 6 }: { c: ThumbColors; background?: string; radius?: number }) {
+/** Снимок темы на макете клиента (public/gallery, снимает npm run shots). Под курсором - страница прокси */
+function Shot({ id, scheme }: { id: string; scheme: 'light' | 'dark' }) {
   return (
-    <span className="thumb" style={{
-      background: background ?? c.bg, '--c': c.card, '--p': c.primary, '--a': c.a, '--b': c.b,
-      '--fg': c.fg ?? 'rgba(127,127,127,.6)', '--st': c.stroke ?? 'rgba(127,127,127,.25)', '--r': `${radius}px`
-    } as React.CSSProperties}>
-      <span className="th-side"><i /><i /><i /><i /></span>
-      <span className="th-main">
-        <span className="th-tile" />
-        <span className="th-tile th-tile-s" />
-        <span className="th-orb" />
-        <span className="th-pill" />
-      </span>
+    <span className="shot" style={{ '--next': `url("gallery/${id}-${scheme}-proxies.webp")` } as React.CSSProperties}>
+      <img src={`gallery/${id}-${scheme}-home.webp`} alt="" width={400} height={320} loading="lazy" />
     </span>
   );
 }
 
-const swatchColors = (s: string[]): ThumbColors => ({ bg: s[0], card: s[1], primary: s[2], a: s[3], b: s[4] });
-
-function configThumb(cfg: ThemeConfig, scheme: 'light' | 'dark') {
-  const p = cfg.palette[scheme];
-  const bg = cfg.background[scheme];
-  return { c: { bg: p.background, card: p.card, primary: p.primary, a: p.powerOnStart, b: p.powerOnEnd, fg: p.mutedForeground, stroke: p.stroke }, background: bgPreview(bg, p.background), radius: Math.round(cfg.surfaces.radius * 8) };
-}
-
 function GalleryCard({ t }: { t: GalleryTheme }) {
   const viewing = useStore((s) => s.viewing);
+  const dark = useStore((s) => s.dark);
   const set = useStore((s) => s.set);
   const replace = useStore((s) => s.replace);
   const notify = useStore((s) => s.notify);
   const download = async () => {
     try {
-      const css = await (await fetch(t.file)).text();
-      downloadText(t.file.split('/').pop()!, css);
+      downloadText(t.file.split('/').pop()!, await fetchTheme(t.file));
     } catch { notify('Не удалось скачать файл'); }
   };
   const preset = PRESETS.find((p) => p.id === t.preset);
   return (
     <article className={cx('gcard', viewing === t.id && 'active')}>
       <button type="button" className="gcard-thumbs" onClick={() => set({ viewing: t.id, tab: 'gallery' })} title="Смотреть в окне клиента">
-        <Thumb c={swatchColors(t.swatches.dark)} />
-        {t.swatches.light && <Thumb c={swatchColors(t.swatches.light)} />}
-        <span className="gcard-eye"><Eye size={16} />Смотреть</span>
+        <Shot id={t.id} scheme={dark || t.mode === 'dark' ? 'dark' : 'light'} />
       </button>
       <div className="gcard-body">
         <div className="gcard-title">
@@ -85,21 +62,17 @@ export function Gallery() {
     <div className="gallery">
       <header className="panel-head">
         <h2>Галерея</h2>
-        <p>Готовые темы открываются в окне клиента как есть - кликайте по интерфейсу и смотрите. Шаблоны конструктора можно сразу менять под себя.</p>
+        <p>Нажмите на тему, чтобы открыть её в окне клиента. Наведите курсор - покажется страница прокси.</p>
       </header>
 
-      <h3 className="gallery-sub"><Sparkles size={14} />Готовые темы</h3>
-      <div className="gallery-list">{GALLERY.map((t) => <GalleryCard key={t.id} t={t} />)}</div>
-
       <h3 className="gallery-sub"><Wand2 size={14} />Шаблоны конструктора</h3>
-      <p className="note">Собраны из настроек конструктора: откройте, поменяйте что угодно и скачайте как свою тему.</p>
+      <p className="note">Поменяйте что угодно и скачайте как свою тему.</p>
       <div className="preset-grid">
         {built.map(({ p, cfg }) => {
           const scheme = cfg.mode === 'light' ? 'light' : cfg.mode === 'dark' ? 'dark' : dark ? 'dark' : 'light';
-          const th = configThumb(cfg, scheme);
           return (
             <button key={p.id} type="button" className="pcard" onClick={() => { replace(cfg, `Открыт шаблон «${p.name}». Ctrl+Z - вернуть свою тему`); set({ tab: 'editor', section: 'palette' }); }}>
-              <Thumb c={th.c} background={th.background} radius={th.radius} />
+              <Shot id={p.id} scheme={scheme} />
               <span className="pcard-name">{p.name}</span>
               <span className="pcard-desc">{p.description}</span>
               <span className="feature-chips">{p.tags.map((tg) => <span key={tg}>{tg}</span>)}</span>
@@ -107,6 +80,10 @@ export function Gallery() {
           );
         })}
       </div>
+
+      <h3 className="gallery-sub"><Sparkles size={14} />Готовые темы</h3>
+      <p className="note">Написаны вручную и открываются в окне клиента как есть, их настройки в конструкторе не меняются.</p>
+      <div className="gallery-list">{GALLERY.map((t) => <GalleryCard key={t.id} t={t} />)}</div>
     </div>
   );
 }

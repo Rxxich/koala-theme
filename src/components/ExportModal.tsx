@@ -20,14 +20,23 @@ export function ExportModal() {
   const [cssUrl, setCssUrl] = useState(() => readLocal('koala-theme:css-url') || '');
   const file = fileNameFor(config.name);
 
-  useEffect(() => { shareUrl(config).then(setLink); }, [config]);
+  useEffect(() => {
+    let stale = false;
+    shareUrl(config).then((url) => { if (!stale) setLink(url); });
+    return () => { stale = true; };
+  }, [config]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') set({ exportOpen: false }); };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [set]);
 
-  const flash = (id: string) => { setCopied(id); setTimeout(() => setCopied(null), 1600); };
+  const copy = async (id: string, text: string) => {
+    if (!(await copyText(text))) { notify('Не удалось скопировать'); return; }
+    setCopied(id);
+    setTimeout(() => setCopied((c) => (c === id ? null : c)), 1600);
+  };
+  const snippet = srrSnippet(cssUrl.trim() || `https://example.com/${file}`);
 
   return (
     <div className="modal-back" onMouseDown={(e) => { if (e.target === e.currentTarget) set({ exportOpen: false }); }}>
@@ -50,16 +59,16 @@ export function ExportModal() {
             </div>
             <div className="btn-row">
               <Button variant="primary" icon={<Download size={16} />} onClick={() => { downloadText(file, css); notify('Тема скачана. Импортируйте её в Koala Clash'); }}>Скачать .css</Button>
-              <Button variant="soft" icon={copied === 'css' ? <Check size={16} /> : <Copy size={16} />} onClick={async () => { if (await copyText(css)) flash('css'); }}>Копировать CSS</Button>
+              <Button variant="soft" icon={copied === 'css' ? <Check size={16} /> : <Copy size={16} />} onClick={() => copy('css', css)}>Копировать CSS</Button>
             </div>
           </div>
 
           <div className="export-row">
             <div className="export-row-head"><Server size={15} /><b>Заголовок custom-css</b><span>клиент скачает тему из подписки - укажите, где будет лежать файл</span></div>
             <input className="field mono" value={cssUrl} placeholder={`https://example.com/${file}`} onChange={(e) => { setCssUrl(e.target.value); writeLocal('koala-theme:css-url', e.target.value.trim()); }} />
-            <pre className="snippet">{srrSnippet(cssUrl.trim() || `https://example.com/${file}`)}</pre>
+            <pre className="snippet">{snippet}</pre>
             <div className="btn-row">
-              <Button size="sm" variant="soft" icon={copied === 'srr' ? <Check size={14} /> : <Copy size={14} />} onClick={async () => { if (await copyText(srrSnippet(cssUrl.trim() || `https://example.com/${file}`))) flash('srr'); }}>Копировать правило SRR</Button>
+              <Button size="sm" variant="soft" icon={copied === 'srr' ? <Check size={14} /> : <Copy size={14} />} onClick={() => copy('srr', snippet)}>Копировать правило SRR</Button>
             </div>
           </div>
 
@@ -67,7 +76,7 @@ export function ExportModal() {
             <div className="export-row-head"><Link2 size={15} /><b>Ссылка на тему</b><span>все настройки зашиты в ссылку - отправьте её другу</span></div>
             <div className="font-add">
               <input className="field mono" readOnly value={link} onFocus={(e) => e.target.select()} />
-              <Button size="sm" variant="soft" icon={copied === 'link' ? <Check size={14} /> : <Copy size={14} />} onClick={async () => { if (await copyText(link)) flash('link'); }}>Копировать</Button>
+              <Button size="sm" variant="soft" icon={copied === 'link' ? <Check size={14} /> : <Copy size={14} />} onClick={() => copy('link', link)}>Копировать</Button>
             </div>
           </div>
 

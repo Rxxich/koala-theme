@@ -387,7 +387,7 @@ html:is(.dark, :not(.dark)) [data-slot="card"] [data-slot="card"] {
    - плитки главной: профиль, подписка, трафик, выбор группы (pages/home.tsx)
    - баннер обновления (components/updater/update-banner.tsx)
    - настройки с заголовком-аккордеоном (components/base/base-setting-card.tsx) */
-html:is(.dark, :not(.dark)) div.rounded-2xl[class*="bg-card/"]:not([data-slot]),
+html:is(.dark, :not(.dark)) div.rounded-2xl:is([class*="bg-card/"], .bg-map-panel):not([data-slot]),
 html:is(.dark, :not(.dark)) [data-slot="accordion"].rounded-xl.border {
     background-color: var(--card) !important;
     background-image: linear-gradient(160deg, var(--koala-card-from) 0%, var(--koala-card-to) 100%) !important;
@@ -397,12 +397,12 @@ html:is(.dark, :not(.dark)) [data-slot="accordion"].rounded-xl.border {
     backdrop-filter: none !important;
 }
 
-/* Кнопка выбора группы внизу главной (у неё hover:bg-card/70) */
-html:is(.dark, :not(.dark)) div.rounded-2xl[class*="hover:bg-card/70"]:not([data-slot]) {
+/* Кнопка выбора группы внизу главной (home-group-selector) */
+html:is(.dark, :not(.dark)) [data-guide="home-group-selector"] > div.rounded-2xl:not([data-slot]) {
     transition: background-image var(--koala-dur) var(--koala-ease), border-color var(--koala-dur) var(--koala-ease);
 }
 
-html:is(.dark, :not(.dark)) div.rounded-2xl[class*="hover:bg-card/70"]:not([data-slot]):hover {
+html:is(.dark, :not(.dark)) [data-guide="home-group-selector"] > div.rounded-2xl:not([data-slot]):hover {
     background-image: linear-gradient(160deg, var(--accent) 0%, var(--koala-card-to) 100%) !important;
     border-color: var(--koala-selected-border) !important;
 }
@@ -462,7 +462,7 @@ html:is(.dark, :not(.dark)) [data-slot="card"].cursor-pointer.overflow-hidden:no
 
 /* Наведение: подсветка и подъём на 1px.
    Не срабатывает, пока курсор на кнопке внутри карточки (пинг, открепить) */
-html:is(.dark, :not(.dark)) [data-slot="card"].cursor-pointer.overflow-hidden:not(.isolate):not([class*="border-primary/"]):not([class*="bg-amber-500"]):not(:has(button:hover)):hover {
+html:is(.dark, :not(.dark)) [data-slot="card"].cursor-pointer.overflow-hidden:not(.isolate):not([class*="border-primary/"]):not([class*="bg-warning/8"]):not([class*="bg-amber-500"]):not(:has(button:hover)):hover {
     background-image: linear-gradient(160deg, var(--accent) 0%, var(--koala-card-to) 100%) !important;
     border-color: var(--stroke) !important;
     translate: 0 -1px;
@@ -485,8 +485,8 @@ html:is(.dark, :not(.dark)) [data-slot="card"].cursor-pointer.overflow-hidden:no
         var(--koala-selected-glow) !important;
 }
 
-/* Закреплённый сервер (классы bg-amber-500/8 border-amber-500/40): янтарный оттенок */
-html:is(.dark, :not(.dark)) [data-slot="card"].cursor-pointer.overflow-hidden:not(.isolate)[class*="bg-amber-500"] {
+/* Закреплённый сервер (классы bg-warning/8 border-warning/40, до 1.7 - bg-amber-500/8): янтарный оттенок */
+html:is(.dark, :not(.dark)) [data-slot="card"].cursor-pointer.overflow-hidden:not(.isolate):is([class*="bg-warning/8"], [class*="bg-amber-500"]) {
     background-image: linear-gradient(90deg, color-mix(in oklab, #f59e0b 16%, transparent) 0%, color-mix(in oklab, #f59e0b 3%, transparent) 100%) !important;
     border-color: color-mix(in oklab, #f59e0b 45%, transparent) !important;
     box-shadow: inset 3px 0 0 0 #f59e0b, var(--koala-card-shadow-sm) !important;
@@ -1332,55 +1332,67 @@ html:is(.dark, :not(.dark)) [data-slot="card"] :is(p, span, div):not(:has(*)) {
         'twemoji' !important;
 }
 
-/* Флаг в начале названия сервера переносится в правый угол карточки - крупно и наискось.
-   Название сервера - <span class="flag-emoji" title="..."> (proxy-item.tsx).
+/* Флаг в начале названия сервера встаёт у левого края карточки во всю её высоту.
+   Название сервера - <span class="text-sm truncate" title="..."> (до 1.7 - flag-emoji) (proxy-item.tsx).
    Правило срабатывает, только если название начинается с флага
    (символы-буквы регионов U+1F1E6...U+1F1FF) */
-html:is(.dark, :not(.dark)) [data-slot="card"]:has(span.flag-emoji[title]) {
+html:is(.dark, :not(.dark)) [data-slot="card"]:has(span:is(.flag-emoji, .text-sm.truncate)[title]) {
     position: relative;
     isolation: isolate;   /* флаг лежит под текстом, но над фоном карточки */
 }
 
-/* Сдвиг названия: флаг с пробелом уходят за левый край и обрезаются */
-html:is(.dark, :not(.dark)) [data-slot="card"] span.flag-emoji:is([title^="\1F1E6"], [title^="\1F1E7"], [title^="\1F1E8"], [title^="\1F1E9"], [title^="\1F1EA"],
+/* Маленький флаг в названии убран: его место занимает большой у края карточки. ::first-letter берёт
+   флаг целиком, float выносит его из строки, и пробел после него схлопывается */
+html:is(.dark, :not(.dark)) [data-slot="card"] span:is(.flag-emoji, .text-sm.truncate):is([title^="\1F1E6"], [title^="\1F1E7"], [title^="\1F1E8"], [title^="\1F1E9"], [title^="\1F1EA"],
     [title^="\1F1EB"], [title^="\1F1EC"], [title^="\1F1ED"], [title^="\1F1EE"], [title^="\1F1EF"],
     [title^="\1F1F0"], [title^="\1F1F1"], [title^="\1F1F2"], [title^="\1F1F3"], [title^="\1F1F4"],
     [title^="\1F1F5"], [title^="\1F1F6"], [title^="\1F1F7"], [title^="\1F1F8"], [title^="\1F1F9"],
     [title^="\1F1FA"], [title^="\1F1FB"], [title^="\1F1FC"], [title^="\1F1FD"], [title^="\1F1FE"],
-    [title^="\1F1FF"]) {
-    text-indent: -1.2em;   /* остался кусочек флага - увеличьте, режет первую букву - уменьшите */
+    [title^="\1F1FF"])::first-letter {
+    font-size: 0;
+    float: left;
 }
 
-/* Большой флаг */
-html:is(.dark, :not(.dark)) [data-slot="card"] span.flag-emoji:is([title^="\1F1E6"], [title^="\1F1E7"], [title^="\1F1E8"], [title^="\1F1E9"], [title^="\1F1EA"],
+/* Место под флаг слева от текста */
+html:is(.dark, :not(.dark)) [data-slot="card"]:has(span:is(.flag-emoji, .text-sm.truncate):is([title^="\1F1E6"], [title^="\1F1E7"], [title^="\1F1E8"], [title^="\1F1E9"], [title^="\1F1EA"],
+    [title^="\1F1EB"], [title^="\1F1EC"], [title^="\1F1ED"], [title^="\1F1EE"], [title^="\1F1EF"],
+    [title^="\1F1F0"], [title^="\1F1F1"], [title^="\1F1F2"], [title^="\1F1F3"], [title^="\1F1F4"],
+    [title^="\1F1F5"], [title^="\1F1F6"], [title^="\1F1F7"], [title^="\1F1F8"], [title^="\1F1F9"],
+    [title^="\1F1FA"], [title^="\1F1FB"], [title^="\1F1FC"], [title^="\1F1FD"], [title^="\1F1FE"],
+    [title^="\1F1FF"])) [data-slot="card-content"] {
+    position: relative;
+    padding-left: 70px !important;
+}
+
+/* Флаг во всю высоту карточки, к тексту растворяется */
+html:is(.dark, :not(.dark)) [data-slot="card"] span:is(.flag-emoji, .text-sm.truncate):is([title^="\1F1E6"], [title^="\1F1E7"], [title^="\1F1E8"], [title^="\1F1E9"], [title^="\1F1EA"],
     [title^="\1F1EB"], [title^="\1F1EC"], [title^="\1F1ED"], [title^="\1F1EE"], [title^="\1F1EF"],
     [title^="\1F1F0"], [title^="\1F1F1"], [title^="\1F1F2"], [title^="\1F1F3"], [title^="\1F1F4"],
     [title^="\1F1F5"], [title^="\1F1F6"], [title^="\1F1F7"], [title^="\1F1F8"], [title^="\1F1F9"],
     [title^="\1F1FA"], [title^="\1F1FB"], [title^="\1F1FC"], [title^="\1F1FD"], [title^="\1F1FE"],
     [title^="\1F1FF"])::after {
     content: attr(title);
-    text-indent: 0;
     position: absolute;
-    right: -50px;
-    top: 15%;
+    left: -5px;
+    top: 50%;
+    transform: translateY(-50%);
     z-index: -1;
     display: block;
-    width: 1.4em;          /* видна только первая "буква" - флаг */
+    width: 82px;           /* видна только первая "буква" - флаг */
     overflow: hidden;
     white-space: nowrap;
-    font-size: 114px;      /* размер флага */
+    font-size: 70px;       /* размер флага */
     line-height: 1;
-    transform: translateY(-45%) rotate(-50deg);   /* минус = наклон влево */
-    opacity: 0.45;
+    opacity: 0.82;
     pointer-events: none;
-    -webkit-mask-image: linear-gradient(to left, #000 40%, transparent);
-    mask-image: linear-gradient(to left, #000 40%, transparent);
+    -webkit-mask-image: linear-gradient(to right, #000 18%, rgba(0, 0, 0, 0.72) 45%, rgba(0, 0, 0, 0.24) 74%, transparent);
+    mask-image: linear-gradient(to right, #000 18%, rgba(0, 0, 0, 0.72) 45%, rgba(0, 0, 0, 0.24) 74%, transparent);
     transition: opacity var(--koala-dur) var(--koala-ease);
 }
 
 /* У выбранного сервера флаг чуть ярче */
-html:is(.dark, :not(.dark)) [data-slot="card"][class*="border-primary/"] span.flag-emoji[title]::after {
-    opacity: 0.6;
+html:is(.dark, :not(.dark)) [data-slot="card"][class*="border-primary/"] span:is(.flag-emoji, .text-sm.truncate)[title]::after {
+    opacity: 1;
 }
 
 

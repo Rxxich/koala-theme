@@ -1,8 +1,8 @@
 // Базовые элементы управления редактора.
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { HelpCircle, LocateFixed } from 'lucide-react';
+import { Check, ChevronDown, HelpCircle, LocateFixed } from 'lucide-react';
 import { useStore } from '../state/store';
 import type { Spot } from '../lib/spots';
 
@@ -91,37 +91,39 @@ interface SliderProps {
   disabled?: boolean;
 }
 
+/** Ползунок-полоса: подпись лежит на самой полосе, значение - справа, его можно ввести с клавиатуры */
 export function Slider({ label, value, min, max, step = 1, unit = '', hint, onChange, format, disabled }: SliderProps) {
-  const p = ((value - min) / (max - min)) * 100;
+  const at = (v: number) => Math.max(0, Math.min(100, ((v - min) / (max - min)) * 100));
   const [draft, setDraft] = useState<string | null>(null);
+  const name = typeof label === 'string' ? label : undefined;
+  const text = draft ?? (format ? format(value) : String(value));
+  // Диапазон через ноль (сдвиг, наклон) закрашивается от нуля, остальные - от начала
+  const zero = min < 0 && max > 0 ? at(0) : 0;
+  const p = at(value);
   return (
     <div className={cx('slider', disabled && 'is-disabled')}>
-      <div className="slider-top">
-        <span className="row-label">{label}{hint && <Tip text={hint} />}</span>
-        <label className="slider-value">
-          <input
-            value={draft ?? (format ? format(value) : String(value))}
-            onChange={(e) => setDraft(e.target.value)}
-            onFocus={(e) => e.target.select()}
-            onBlur={() => {
-              if (draft !== null) {
-                const n = parseFloat(draft.replace(',', '.'));
-                if (!Number.isNaN(n)) onChange(Math.min(max, Math.max(min, n)));
-              }
-              setDraft(null);
-            }}
-            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-            disabled={disabled}
-            aria-label={typeof label === 'string' ? label : undefined}
-          />
-          {unit && <span>{unit}</span>}
-        </label>
+      <div className="slider-bar" style={{ '--p': `${p}%`, '--from': `${Math.min(p, zero)}%`, '--len': `${Math.abs(p - zero)}%` } as React.CSSProperties}>
+        <input type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={name} onChange={(e) => onChange(parseFloat(e.target.value))} />
+        <span className="slider-label"><span>{label}</span>{hint && <Tip text={hint} />}</span>
       </div>
-      <input
-        type="range" className="range" min={min} max={max} step={step} value={value} disabled={disabled}
-        style={{ '--p': `${Math.max(0, Math.min(100, p))}%` } as React.CSSProperties}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
-      />
+      <label className="slider-value">
+        <input
+          value={text} style={{ width: `${Math.max(1, text.length)}ch` }} inputMode="decimal"
+          onChange={(e) => setDraft(e.target.value)}
+          onFocus={(e) => e.target.select()}
+          onBlur={() => {
+            if (draft !== null) {
+              const n = parseFloat(draft.replace(',', '.'));
+              if (!Number.isNaN(n)) onChange(Math.min(max, Math.max(min, n)));
+            }
+            setDraft(null);
+          }}
+          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+          disabled={disabled}
+          aria-label={name && `${name}: значение`}
+        />
+        {unit && <span>{unit}</span>}
+      </label>
     </div>
   );
 }
@@ -145,17 +147,54 @@ export function Toggle({ checked, onChange, label, hint }: { checked: boolean; o
 
 /* ---------- Сегменты ---------- */
 
-export interface Option<T extends string> { value: T; label: ReactNode; title?: string }
+export interface Option<T extends string> { value: T; label: ReactNode; title?: string; disabled?: boolean }
 
+/** Выбор одного из нескольких. wrap - вариантов много: отдельные кнопки вместо общей полосы, они переносятся на новые строки */
 export function Segmented<T extends string>({ value, options, onChange, size, wrap }: { value: T; options: Option<T>[]; onChange: (v: T) => void; size?: 'sm'; wrap?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  // Подложка выбранного переезжает к нему: её место и ширина - в переменных
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || wrap) return;
+    const place = () => {
+      const on = el.querySelector<HTMLElement>('.active');
+      el.style.setProperty('--x', `${on?.offsetLeft ?? 0}px`);
+      el.style.setProperty('--w', `${on?.offsetWidth ?? 0}px`);
+    };
+    place();
+    // Переезд включается после первого показа: иначе подложка выезжала бы от левого края
+    const raf = requestAnimationFrame(() => el.classList.add('is-ready'));
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
+  }, [value, wrap]);
   return (
-    <div className={cx('segmented', size === 'sm' && 'segmented-sm', wrap && 'segmented-wrap')} role="radiogroup">
+    <div ref={box} className={cx(wrap ? 'chips' : 'segmented', size === 'sm' && !wrap && 'segmented-sm')} role="radiogroup">
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} title={o.title}
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} title={o.title} disabled={o.disabled}
           className={cx(value === o.value && 'active')} onClick={() => onChange(o.value)}>
           {o.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/* ---------- Свёрнутый блок ---------- */
+
+/** Открытые блоки: раздел перерисовывается при смене вкладки, а раскрытое должно остаться раскрытым */
+const opened = new Set<string>();
+
+/** Тонкие настройки, которые нужны не всем: под заголовком, по нажатию */
+export function Disclosure({ id, title, note, children }: { id: string; title: string; note?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(() => opened.has(id));
+  const flip = () => { if (open) opened.delete(id); else opened.add(id); setOpen(!open); };
+  return (
+    <div className={cx('disclosure', open && 'open')}>
+      <button type="button" className="disclosure-head" aria-expanded={open} onClick={flip}>
+        <span>{title}</span>{note && <small>{note}</small>}<ChevronDown size={15} />
+      </button>
+      {open && <div className="disclosure-body">{children}</div>}
     </div>
   );
 }
@@ -182,14 +221,68 @@ export function TextField({ value, onChange, placeholder, mono, onCommit, ...res
   );
 }
 
-export function Select<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string; group?: string }[]; onChange: (v: T) => void }) {
-  const groups = [...new Set(options.map((o) => o.group ?? ''))];
+/* ---------- Выпадающий список ---------- */
+
+export interface SelectOption<T extends string> { value: T; label: string; note?: string; group?: string; style?: React.CSSProperties }
+
+/** bare - без рамки и фона, для панели инструментов. minWidth - ширина списка, если он шире кнопки */
+export function Select<T extends string>({ value, options, onChange, bare, minWidth = 0, label }: {
+  value: T; options: SelectOption<T>[]; onChange: (v: T) => void; bare?: boolean; minWidth?: number; label?: string;
+}) {
+  const btn = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState(0);
+  const typed = useRef({ text: '', time: 0 });
+  const id = useId();
+  const current = options.find((o) => o.value === value);
+
+  const show = () => { setAt(Math.max(0, options.findIndex((o) => o.value === value))); setOpen(true); };
+  const close = useCallback(() => setOpen(false), []);
+  const pick = (i: number) => { const o = options[i]; if (o && o.value !== value) onChange(o.value); close(); };
+  // Выбранное видно сразу, а при переходе стрелками список прокручивается следом
+  useLayoutEffect(() => { if (open) list.current?.querySelector('.at')?.scrollIntoView({ block: 'nearest' }); }, [open, at]);
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (!open) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); show(); }
+      return;
+    }
+    const to = { ArrowDown: Math.min(options.length - 1, at + 1), ArrowUp: Math.max(0, at - 1), Home: 0, End: options.length - 1 }[e.key];
+    if (to !== undefined) { e.preventDefault(); setAt(to); return; }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(at); return; }
+    if (e.key === 'Tab') { close(); return; }
+    // Набор первых букв ведёт к пункту, как в системном списке
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+      const now = Date.now();
+      typed.current = { text: (now - typed.current.time < 700 ? typed.current.text : '') + e.key.toLowerCase(), time: now };
+      const i = options.findIndex((o) => o.label.toLowerCase().startsWith(typed.current.text));
+      if (i >= 0) setAt(i);
+    }
+  };
+
   return (
-    <select className="field select" value={value} onChange={(e) => onChange(e.target.value as T)}>
-      {groups.map((g) => g
-        ? <optgroup key={g} label={g}>{options.filter((o) => o.group === g).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>
-        : options.filter((o) => !o.group).map((o) => <option key={o.value} value={o.value}>{o.label}</option>))}
-    </select>
+    <>
+      <button ref={btn} type="button" className={cx('select', bare && 'select-bare', open && 'open')} role="combobox" aria-haspopup="listbox" aria-expanded={open}
+        aria-controls={open ? id : undefined} aria-activedescendant={open ? `${id}-${at}` : undefined} aria-label={label ? `${label}: ${current?.label ?? ''}` : undefined} title={label}
+        onClick={() => (open ? close() : show())} onKeyDown={onKey}>
+        <span style={current?.style}>{current?.label}</span><ChevronDown size={14} />
+      </button>
+      <Popover anchor={btn.current} open={open} onClose={close} width={Math.max(btn.current?.offsetWidth ?? 0, minWidth)}>
+        <div ref={list} id={id} className="options" role="listbox">
+          {options.map((o, i) => (
+            <Fragment key={o.value}>
+              {o.group && o.group !== options[i - 1]?.group && <div className="options-group" role="presentation">{o.group}</div>}
+              {/* mousedown не забирает фокус у кнопки: клавиши продолжают работать */}
+              <button type="button" id={`${id}-${i}`} role="option" tabIndex={-1} aria-selected={o.value === value} className={cx('option', i === at && 'at')}
+                onMouseDown={(e) => e.preventDefault()} onMouseMove={() => { if (i !== at) setAt(i); }} onClick={() => pick(i)}>
+                <span style={o.style}>{o.label}</span>{o.note && <small>{o.note}</small>}{o.value === value && <Check size={14} />}
+              </button>
+            </Fragment>
+          ))}
+        </div>
+      </Popover>
+    </>
   );
 }
 

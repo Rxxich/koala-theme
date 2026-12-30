@@ -16,10 +16,12 @@ interface Props {
 
 export function GradientEditor({ stops, onChange, swatches }: Props) {
   const bar = useRef<HTMLDivElement>(null);
-  const [sel, setSel] = useState(0);
+  const [picked, setSel] = useState(0);
+  // Точек могло стать меньше (отмена, другая схема) - тогда выбрана последняя
+  const sel = Math.min(picked, stops.length - 1);
   const sorted = [...stops].map((s, i) => ({ ...s, i })).sort((a, b) => a.pos - b.pos);
   const css = `linear-gradient(90deg, ${sorted.map((s) => `${s.color} ${s.pos}%`).join(', ')})`;
-  const cur = stops[Math.min(sel, stops.length - 1)];
+  const cur = stops[sel];
 
   const posFrom = (clientX: number) => {
     const r = bar.current!.getBoundingClientRect();

@@ -3,20 +3,19 @@
 // в меню три пункта. Родной контур прячется, своя иконка рисуется маской цветом текста - так
 // остаются цвета активного пункта и наведения. Рисунки наборов - в sidebarIconArt.ts.
 
-import { ICON_ART, type IconKey } from './sidebarIconArt';
+import { ICON_VIEWBOX, iconArt, type IconKey, type IconSet } from './sidebarIconArt';
 import type { SidebarIcons, ThemeConfig } from './types';
 
 type Decl = string | false | null | undefined | 0;
 type RuleFn = (selector: string | string[], decls: Decl[]) => string;
-type ArtSet = keyof typeof ICON_ART;
 
-/** credit - автор и лицензия: Solar распространяется по CC BY, автора указываем в теме */
-export const SIDEBAR_ICON_SETS: { value: SidebarIcons; label: string; note: string; credit?: string }[] = [
+export const SIDEBAR_ICON_SETS: { value: SidebarIcons; label: string; note: string }[] = [
   { value: 'app', label: 'Как в клиенте', note: 'Залитые иконки Koala Clash' },
-  { value: 'duo', label: 'Двухцветные', note: 'Плотная деталь на полупрозрачной основе' },
-  { value: 'solarDuo', label: 'Мягкие', note: 'Скруглённые двухцветные', credit: 'Solar Bold Duotone - 480 Design, CC BY 4.0' },
-  { value: 'solarBroken', label: 'С разрывами', note: 'Тонкие линии с разрывами', credit: 'Solar Broken Line - 480 Design, CC BY 4.0' },
-  { value: 'chunk', label: 'Рубленые', note: 'Толстые и угловатые', credit: 'Chunk - Noah Jacobus, общественное достояние' }
+  { value: 'line', label: 'Линия', note: 'Тонкие линии, у открытой страницы иконка залита' },
+  { value: 'tone', label: 'Тон', note: 'Линия и прозрачная заливка внутри' },
+  { value: 'solid', label: 'Заливка', note: 'Плотные силуэты с прорезями' },
+  { value: 'gradient', label: 'Градиент', note: 'Силуэты в цветах кнопки подключения' },
+  { value: 'color', label: 'Цветные', note: 'У каждой страницы свой цвет' }
 ];
 
 /** Иконка клиента: селектор её контура -> рисунок набора. Свернуть и развернуть панель - один контур
@@ -33,27 +32,45 @@ export const SIDEBAR_ICONS: { key: string; art: IconKey; match: string; mirror?:
   { key: 'expand', art: 'panel', match: '[d*="ZM11.5077 6.37949"]', mirror: true }
 ];
 
+/** Чем нарисован набор: «Градиент» и «Цветные» - те же силуэты «Заливки», меняется только краска */
+export const iconArtOf = (set: Exclude<SidebarIcons, 'app'>): IconSet => set === 'gradient' || set === 'color' ? 'solid' : set;
+/** Цвета страниц: яркость подобрана так, чтобы иконка читалась и на светлой, и на тёмной панели */
+export const ICON_COLORS: Partial<Record<IconKey, [string, string]>> = {
+  home: ['#6ea8ff', '#3f74f2'], profiles: ['#c39bff', '#8d5cf0'], proxies: ['#4fd8c4', '#12a594'], connections: ['#ffb866', '#f2851f'],
+  rules: ['#ff93b0', '#ea4f7f'], logs: ['#7bd88a', '#2f9e52'], settings: ['#a9b4c6', '#6f7d93']
+};
+/** Краска иконки. null - цвет текста пункта */
+export const iconPaint = (set: SidebarIcons, art: IconKey): string | null =>
+  set === 'gradient' ? 'linear-gradient(145deg, color-mix(in srgb, var(--gradient-start-power-on) 78%, var(--primary)), color-mix(in srgb, var(--gradient-end-power-on) 85%, var(--primary)))'
+    : set === 'color' && ICON_COLORS[art] ? `linear-gradient(160deg, ${ICON_COLORS[art]![0]}, ${ICON_COLORS[art]![1]})` : null;
+
 const svgUrl = (svg: string) => `url("data:image/svg+xml,${svg.replace(/"/g, "'").replace(/#/g, '%23').replace(/</g, '%3C').replace(/>/g, '%3E')}")`;
 
 /** Маска иконки набора: чёрное на прозрачном */
-export function sidebarIconUri(set: ArtSet, art: IconKey, mirror = false): string {
-  const { viewBox, icons } = ICON_ART[set];
-  const body = mirror ? `<g transform="translate(${viewBox.split(' ')[2]} 0) scale(-1 1)">${icons[art]}</g>` : icons[art];
-  return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">${body}</svg>`);
+export function sidebarIconUri(set: IconSet, art: IconKey, mirror = false): string {
+  const body = iconArt(set, art);
+  return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${ICON_VIEWBOX}">${mirror ? `<g transform="matrix(-1 0 0 1 24 0)">${body}</g>` : body}</svg>`);
 }
 
+const MENU = '[data-slot="sidebar-menu-button"]';
 export function sidebarIconRules(cfg: ThemeConfig, rule: RuleFn): string {
   const set = cfg.surfaces.sidebarIcons;
   if (set === 'app') return '';
-  const btn = ':root [data-slot="sidebar-menu-button"]';
+  const btn = `:root ${MENU}`;
   const all = SIDEBAR_ICONS.map((i) => `${btn} svg:has(> path${i.match})`);
-  const credit = SIDEBAR_ICON_SETS.find((s) => s.value === set)?.credit;
-  let out = credit ? `/* Иконки: ${credit} */\n` : '';
-  out += rule(all, ['background-color: currentColor', '-webkit-mask: center / contain no-repeat', 'mask: center / contain no-repeat']);
+  // У иконок клиента разные поля (у серверов и правил viewBox 20×16) - размер ставим всем один
+  // Клиент отводит значку 16px. Отрицательный отступ оставляет ему то же место: без него значок в 20px выезжал
+  // вправо из середины пункта, а подпись сдвигалась
+  let out = rule(all, ['width: 20px !important', 'height: 20px !important', 'margin: -2px !important', 'background-color: currentColor', '-webkit-mask: center / 100% 100% no-repeat', 'mask: center / 100% 100% no-repeat']);
   out += rule(all.map((s) => `${s} > path`), ['opacity: 0']);
   for (const [i, ic] of SIDEBAR_ICONS.entries()) {
-    const uri = sidebarIconUri(set, ic.art, ic.mirror);
-    out += rule(all[i], [`-webkit-mask-image: ${uri}`, `mask-image: ${uri}`]);
+    const image = (s: IconSet) => { const uri = sidebarIconUri(s, ic.art, ic.mirror); return [`-webkit-mask-image: ${uri}`, `mask-image: ${uri}`]; };
+    const paint = iconPaint(set, ic.art);
+    out += rule(all[i], [...image(iconArtOf(set)), paint && ic.art !== 'panel' && `background-image: ${paint}`]);
+    // На плотно залитом пункте цветная иконка терялась бы - там она цветом текста
+    if (paint && ic.art !== 'panel' && ['glow', 'solid'].includes(cfg.surfaces.navActive)) out += rule(all[i].replace(MENU, `${MENU}[data-active="true"]`), ['background-image: none']);
+    // «Линия»: открытая страница - той же иконкой, но залитой
+    if (set === 'line' && ic.art !== 'panel') out += rule(all[i].replace(MENU, `${MENU}[data-active="true"]`), image('solid'));
   }
   return out;
 }

@@ -5,10 +5,13 @@
 // ПЕРЕД своими стилями. Поэтому при равной специфичности побеждает клиент - все правила ниже
 // начинаются с :root (или html.dark / html:not(.dark)), чтобы быть сильнее.
 // Утилиты Tailwind v4 лежат внутри @layer, их перебивает любое правило без слоя.
-// Селекторы взяты из исходников клиента 1.5.0: data-slot у компонентов shadcn/ui, data-guide у
-// элементов главной, классы там, где атрибутов нет.
+// Селекторы сверены с исходниками клиента 1.7.5: data-slot у компонентов shadcn/ui, data-guide у
+// элементов главной, классы там, где атрибутов нет. Правила для старых версий подписаны («до 1.7»).
 
-import { mix, readableOn, rgba, rgbToHsl, parseColor } from './color';
+import { cm, pct, px, rule, section, type Decl } from './css';
+import { gooKeyframes, gooRules } from './goo';
+import { contentRimUri, lensXUri, lensZoom, lightRimUri, liquidUri, reflectGeo } from './liquid';
+import { alphaOf, mix, readableOn, rgba, rgbToHsl, parseColor } from './color';
 import { fontStack, isGoogleFontsUrl, isMonoFont } from './fonts';
 import { APP_WRAPPER, cardStops, isAppPalette, type CardGradientShape } from './defaults';
 import { cardBeforeTaken, edgeLightImage, edgeLightPct, edgeLightSlice, hasHighlight, highlightShadow, liquidLayer, liquidReflects, rimGlow, shadowReach, shadowSet, textShadowCss, textShadowReach, TOP_ROOM } from './shadows';
@@ -19,7 +22,7 @@ import { clickRules, funRules, PROXY_SEL, TRAY } from './effects';
 import { dividerRules } from './dividers';
 import { FPS, pace } from './frames';
 import { sidebarIconRules } from './sidebarIcons';
-import type { Background, BgAnimation, GradientStop, IconPlate, LiquidSmooth, Palette, Scheme, SelectedStyle, StyleColor, TextShadowTarget, ThemeConfig } from './types';
+import type { Background, BgAnimation, GradientStop, IconPlate, Palette, Scheme, SelectedStyle, StyleColor, TextShadowTarget, ThemeConfig } from './types';
 
 const P = ':root';
 /** Анимация фона перерисовывает всё окно, а градиент мягкий и ступенек на нём не видно. BG_PARTS - отрезков в кадрах хода туда-обратно */
@@ -44,8 +47,15 @@ const SEG_ON = ':is([role="radiogroup"] > span[aria-hidden].bg-card, [role="radi
 /** Тень клиента shadow-sm - к ней добавляется блик по кромке при тенях «Как в клиенте» */
 const APP_SHADOW_SM = '0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)';
 const PROFILE = 'div.rounded-2xl[aria-busy]';
+/** Меню разделов на странице настроек (pages/settings.tsx). Подпись aria-label у него переводится, поэтому - по классу */
+const SETTINGS_NAV = 'nav.custom-scrollbar';
 const POPUPS = ['dialog-content', 'alert-dialog-content', 'dropdown-menu-content', 'select-content', 'popover-content', 'context-menu-content']
   .map((s) => `[data-slot="${s}"]`).join(', ');
+/**
+ * Плашка обновления с 1.7.5 (updater/update-banner.tsx). Скругление 16px у неё в style, а не классом rounded-2xl,
+ * поэтому правила плиток и окон её не берут
+ */
+const BANNER = 'div.pointer-events-auto.border-stroke.backdrop-blur-xl';
 
 /** 26 букв-регионов U+1F1E6..U+1F1FF: имя сервера начинается с флага */
 const FLAG_TITLES = Array.from({ length: 26 }, (_, i) => `[title^="\\1F1${(0xe6 + i).toString(16).toUpperCase()}"]`);
@@ -55,28 +65,11 @@ const FLAG = `span.text-sm.truncate:is(${FLAG_TITLES.join(', ')})`;
 export const EASE: Record<Exclude<ThemeConfig['motion']['easing'], 'app'>, string> = {
   smooth: 'cubic-bezier(0.22, 1, 0.36, 1)',
   spring: 'linear(0, 0.4 8%, 1.15 18%, 0.9 30%, 1.06 42%, 0.97 55%, 1.02 68%, 0.995 82%, 1)',
-  snappy: 'cubic-bezier(0.2, 0, 0, 1)',
-  bounce: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
-  linear: 'linear'
+  snappy: 'cubic-bezier(0.2, 0, 0, 1)'
 };
 
-/* ---------- Форматирование ---------- */
+/* ---------- Цвета ---------- */
 
-type Decl = string | false | null | undefined | 0;
-function rule(selector: string | string[], decls: Decl[]): string {
-  const body = decls.filter(Boolean) as string[];
-  if (!body.length) return '';
-  const sel = Array.isArray(selector) ? selector.join(',\n') : selector;
-  return `${sel} {\n${body.map((d) => (d.startsWith('/*') ? `    ${d}` : `    ${d};`)).join('\n')}\n}\n`;
-}
-function section(n: number, title: string, note: string, body: string): string {
-  if (!body.trim()) return '';
-  const lines = note ? `\n${note.split('\n').map((l) => `   ${l}`).join('\n')}` : '';
-  return `\n/* =====================================================================\n   ${n}. ${title.toUpperCase()}${lines}\n   ===================================================================== */\n\n${body}`;
-}
-const pct = (v: number) => `${Math.round(v * 100) / 100}%`;
-const px = (v: number) => `${Math.round(v * 100) / 100}px`;
-const cm = (color: string, amount: number, to = 'transparent') => `color-mix(in srgb, ${color} ${pct(amount)}, ${to})`;
 /** Цвет подложки строк прокси: --kt-row-k от 0 до 1 проявляет её при раскрытии группы */
 const rowFade = (color: string, amount: number) => `color-mix(in srgb, ${color} calc(${pct(amount)} * var(--kt-row-k, 1)), transparent)`;
 /** Цвет, выбранный у стиля в «Поверхностях». null - «Авто»: свои цвета стиля */
@@ -104,15 +97,8 @@ function accentVars(c: string | null, fg = false): Decl[] {
 const rowsFixed = (cfg: ThemeConfig) => cfg.surfaces.custom || cfg.shadows.preset !== 'app';
 /** Стеклянные карточки с размытием - при их анимации нужен слой перерисовки (см. motionRules) */
 const glassRedraw = (cfg: ThemeConfig) => cfg.surfaces.custom && cfg.surfaces.fill === 'glass' && cfg.surfaces.blur > 0;
-/** Постоянные анимации выбранного сервера. У текущего профиля - только блик и сияние, без «дыхания» */
-function selectedAnims(cfg: ThemeConfig, v = cfg.surfaces.selected, breath = cfg.fun.breathing): string[] {
-  const a: string[] = [];
-  // Блик движется только на среднем отрезке кадров: 60% времени. Сияние мягкое, ему хватает и половины кадров
-  if (v === 'shine') a.push(`kt-sel-shine ${pace(3.6, 'ease-in-out', 5 / 3)} infinite`);
-  if (v === 'aurora') a.push(`kt-sel-aurora ${pace(6, 'ease-in-out', 1, FPS / 2)} infinite alternate`);
-  if (breath) a.push(`kt-breath ${pace(2.6, 'ease-in-out', 2)} infinite`);
-  return a;
-}
+/** Постоянная анимация выбранного сервера и текущего профиля: сияние мягкое, ему хватает половины кадров */
+const selectedAnims = (v: SelectedStyle): string[] => v === 'aurora' ? [`kt-sel-aurora ${pace(6, 'ease-in-out', 1, FPS / 2)} infinite alternate`] : [];
 const REDRAW_LAYER = ['content: ""', 'position: fixed', 'inset: 0', 'z-index: 2147483647', 'pointer-events: none', 'background: #000', 'opacity: 0', 'visibility: hidden', 'will-change: opacity'];
 
 /** Контексты режимов: какой селектор отвечает за светлую и тёмную схему при выбранном режиме */
@@ -123,6 +109,13 @@ export function schemeScopes(mode: ThemeConfig['mode']): { scheme: Scheme; sel: 
 }
 
 /* ---------- Фон ---------- */
+
+/**
+ * Угасание пятна меша к краю - по кривой Гаусса, а не по прямой: у прямой виден и яркий центр, и круг, где пятно
+ * кончается. Прозрачность в девяти точках, между ними на глаз уже гладко
+ */
+const SOFT = Array.from({ length: 9 }, (_, i) => { const e = Math.exp(-4.2), t = i / 8; return Math.round(((Math.exp(-4.2 * t * t) - e) / (1 - e)) * 1000) / 1000; });
+const softStops = (c: string) => { const a = alphaOf(c); return SOFT.map((k, i) => `${rgba(c, a * k)} ${i * 12.5}%`).join(', '); };
 
 function stopsCss(bg: Background): string {
   return [...bg.stops].sort((a, b) => a.pos - b.pos).map((s) => `${s.color} ${s.pos}%`).join(', ');
@@ -139,15 +132,15 @@ function backgroundLayer(bg: Background, flowing = false): string | null {
   const orbit = (base: number, r: number, fn: 'cos' | 'sin', turn = 1, phase = 0) =>
     flowing ? `calc(${base}% + ${r}% * ${fn}(var(--kt-flow) * ${turn} + ${phase}deg))` : `${base}%`;
   switch (bg.kind) {
-    case 'linear': return `linear-gradient(${flowing ? `calc(${bg.angle}deg + 28deg * sin(var(--kt-flow)))` : `${bg.angle}deg`}, ${stopsCss(bg)})`;
-    case 'radial': return `radial-gradient(${bg.radialShape} at ${orbit(bg.radialX, 12, 'cos')} ${orbit(bg.radialY, 9, 'sin')}, ${stopsCss(bg)})`;
-    case 'conic': return `conic-gradient(from ${flowing ? `calc(${bg.angle}deg + var(--kt-flow))` : `${bg.angle}deg`} at ${orbit(bg.radialX, 6, 'cos')} ${orbit(bg.radialY, 5, 'sin')}, ${stopsCss(bg)})`;
+    case 'linear': return `linear-gradient(${flowing ? `calc(${bg.angle}deg + 28deg * sin(var(--kt-flow)))` : `${bg.angle}deg`} in oklab, ${stopsCss(bg)})`;
+    case 'radial': return `radial-gradient(${bg.radialShape} at ${orbit(bg.radialX, 12, 'cos')} ${orbit(bg.radialY, 9, 'sin')} in oklab, ${stopsCss(bg)})`;
+    case 'conic': return `conic-gradient(from ${flowing ? `calc(${bg.angle}deg + var(--kt-flow))` : `${bg.angle}deg`} at ${orbit(bg.radialX, 6, 'cos')} ${orbit(bg.radialY, 5, 'sin')} in oklab, ${stopsCss(bg)})`;
     case 'mesh': return bg.blobs.map((b, i) => {
       const turn = (i % 2 ? -1 : 1) * (i % 3 === 2 ? 2 : 1);
       const phase = i * 137;
       // Пятно ещё и дышит: размер ±12%
-      const size = flowing ? `calc(${b.size}% + ${Math.round(b.size * 12) / 100}% * sin(var(--kt-flow) * ${turn} + ${phase + 90}deg))` : `${b.size}%`;
-      return `radial-gradient(${size} ${size} at ${orbit(b.x, 14 - (i % 3) * 3, 'cos', turn, phase)} ${orbit(b.y, 10 + (i % 2) * 4, 'sin', turn, phase)}, ${b.color} 0%, transparent 70%)`;
+      const size = (v: number) => flowing ? `calc(${v}% + ${Math.round(v * 12) / 100}% * sin(var(--kt-flow) * ${turn} + ${phase + 90}deg))` : `${v}%`;
+      return `radial-gradient(${size(b.size)} ${size(b.height ?? b.size)} at ${orbit(b.x, 14 - (i % 3) * 3, 'cos', turn, phase)} ${orbit(b.y, 10 + (i % 2) * 4, 'sin', turn, phase)}, ${softStops(b.color)})`;
     }).join(',\n        ');
     case 'image': {
       const url = bg.imageUrl.trim();
@@ -200,12 +193,11 @@ function backgroundRules(cfg: ThemeConfig, scheme: Scheme, scope: string, kfs: R
     const isImage = bg.kind === 'image';
     const dimC = rgba(pal.background, bg.imageDim / 100);
     const dim = isImage && bg.imageDim > 0 ? `linear-gradient(${dimC}, ${dimC}), ` : '';
-    const spin = anim === 'spin';
     const blurPad = Math.max(isImage ? bg.imageBlur : 0, bg.blurPages ? bg.blurPagesAmount : 0);
     out += rule(`${w}::before`, [
       'content: ""',
       'position: absolute',
-      `inset: ${spin ? '-50%' : blurPad ? `-${blurPad * 2}px` : '0'}`,
+      `inset: ${blurPad ? `-${blurPad * 2}px` : '0'}`,
       'z-index: 0',
       'pointer-events: none',
       `background: ${dim}${layer}`,
@@ -215,7 +207,7 @@ function backgroundRules(cfg: ThemeConfig, scheme: Scheme, scope: string, kfs: R
       isImage && bg.imageBlur > 0 && `filter: blur(${bg.imageBlur}px)`,
       isImage && bg.imageOpacity < 100 && `opacity: ${bg.imageOpacity / 100}`,
       !isImage && anim === 'pan' && 'background-size: 220% 220%',
-      anim !== 'none' && (anim === 'pan' || anim === 'breathe' ? `animation: kt-bg-${anim} ${pace(bg.animSpeed, 'linear', BG_PARTS, BG_FPS)} infinite alternate` : `animation: kt-bg-${anim} ${pace(bg.animSpeed, 'linear', 1, BG_FPS)} infinite`),
+      anim !== 'none' && (anim === 'pan' ? `animation: kt-bg-${anim} ${pace(bg.animSpeed, 'linear', BG_PARTS, BG_FPS)} infinite alternate` : `animation: kt-bg-${anim} ${pace(bg.animSpeed, 'linear', 1, BG_FPS)} infinite`),
       bg.blurPages && 'transition: filter 0.6s ease'
     ]);
     // Не на главной: с 1.7 клиент ставит обёртке размытую заранее карту (map-*-soft, маленькую он встраивает
@@ -238,7 +230,7 @@ function backgroundRules(cfg: ThemeConfig, scheme: Scheme, scope: string, kfs: R
     if (parts) {
       // Сдвигаем только слои частиц; у узора и зерна позиция в обоих кадрах одинаковая
       const stat = Array.from({ length: staticCount() }, () => '0 0');
-      const name = `pt-${scheme}${scope === 'html:root' ? '' : ''}`;
+      const name = `pt-${scheme}`;
       kfs[name] = `from { background-position: ${[...parts.from, ...stat].join(', ')}; } to { background-position: ${[...parts.to, ...stat].join(', ')}; }`;
       animDecl = `animation: kt-${name} ${parts.duration}s steps(${parts.steps}) infinite`;
     }
@@ -412,235 +404,6 @@ export const liquidOn = (s: ThemeConfig['surfaces']) => s.custom && s.fill === '
 /** Жидкое стекло у активного пункта панели и основных кнопок - свой фильтр, слабее и уже */
 const liquidSmall = (s: ThemeConfig['surfaces']) => s.navActive === 'liquid' || s.buttons === 'liquid';
 
-/** Функция ошибок (Абрамовиц и Стиган 7.1.26, погрешность до 1.5e-7) */
-function erf(x: number): number {
-  const t = 1 / (1 + 0.3275911 * Math.abs(x));
-  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
-  return x < 0 ? -y : y;
-}
-
-/**
- * Жидкое стекло: SVG-фильтр для backdrop-filter, фон под стеклом изгибается у краёв, как под линзой.
- * Карта сдвигов строится в самом фильтре, без картинки, и подходит блоку любого размера. По каждой оси
- * две заливки: красная сдвинута на s от дальнего края, зелёная начинается в s от ближнего (подобласть
- * в пикселях от угла блока, так на проход дешевле), обе размываются вдоль оси. После размытия цвет
- * делится на прозрачность, которая у края блока падает так же, поэтому у своего края заливка даёт
- * ровно 1, а у чужого плавно спадает. Разность каналов - сдвиг: у края наибольший и к середине плавно
- * уходит в ноль. Раньше сдвигались копии уже размытого прямоугольника, и та, что у края читала пустоту
- * за блоком, обрывала сдвиг скачком - вдоль кромки шли резкие полосы.
- * Фон берётся ближе к середине: наружу брать нельзя, за краем блока Chromium отражает фон зеркально,
- * и линии ломаются углом. Чтобы фон не складывался гармошкой, сдвиг меняется не быстрее 0.8 px на px:
- * при сильном преломлении кромка сама становится шире.
- * feDisplacementMap в Chromium берёт ближайший пиксель без сглаживания, и тонкие линии фона под стеклом
- * рвутся лесенкой. Сглаживание: 'soft' - размытие на полпикселя после сдвига, почти бесплатно, но мягчает
- * всё стекло; 'exact' - карта сдвигается на ±¼ пикселя и выборки усредняются, середина стекла остаётся
- * чёткой. Радужность (rainbow, %) - три сдвига: красный канал сильнее, синий слабее, каналы собираются
- * непрозрачными, а прозрачность берётся у зелёного. С ней точное сглаживание берёт по две выборки на канал.
- * Замер на 14 карточках 380×88 с фоном, меняющимся каждый кадр, экран 180 Гц: обычное и мягкое - 180
- * кадров/с, точное - 85, радужность - 85, радужность со сглаживанием - 45 (двенадцать выборок давали 20)
- */
-export function liquidUri(strength: number, edge: number, smooth: LiquidSmooth = 'off', rainbow = 0, o: LiquidExtra = {}): string {
-  const { lens = 1, inset = 0, reflect } = o;
-  const sd = r1(Math.max(1, edge / 2.5, strength * 0.55));
-  const s = Math.max(1, Math.round(sd));
-  const red = `<feFlood flood-color='red' result='f'/>`;
-  if (lens <= 1 && !inset && !reflect) return filterUrl(red + shiftMap(s, sd) + refraction(r1(strength * 2), smooth, rainbow));
-  // Сдвиг линзы на единицу разности каналов, px. Карта не выходит за 0..1, пока масштаб не меньше 0.4 от него:
-  // у высокой карточки разность каналов у края доходит до 0.2
-  const lensK = lens > 1 ? (1 - 1 / lens) / LENS_SLOPE : 0;
-  const scale = r1(Math.max(2 * strength, lensK * 0.4, 1));
-  const lensMap = (res: string) => `${axisMap(0, LENS_S, LENS_SD, inset, `0 0 0 0 0.5 ${r3(lensK / scale)} -${r3(lensK / scale)} 0 0 0.5 0 0 0 0 0 0 0 0 0 1`)} result='${res}'/>`;
-  const map = strength > 0 && lensK ? shiftMap(s, sd, inset, 2 * strength / scale, 'e') + lensMap('l') + `<feComposite in='e' in2='l' operator='arithmetic' k2='1' k3='1' k4='-0.5' result='m'/>`
-    : strength > 0 ? shiftMap(s, sd, inset) : lensK ? lensMap('m') : '';
-  const body = red + map + (map ? refraction(scale, smooth, rainbow, 'o') : '');
-  return filterUrl(body + (reflect ? reflectRim(inset, reflect, map ? 'o' : 'SourceGraphic') : ''));
-}
-
-/** Дополнения жидкого стекла карточек: линза, слой больше карточки, отражение кромки */
-interface LiquidExtra {
-  /** Увеличение линзы (1 - выключена). Здесь - её вертикаль, горизонталь - отдельным фильтром lensXUri */
-  lens?: number;
-  /** Слой стекла больше карточки на столько px с каждой стороны: карта сдвигов и отражение - у краёв карточки */
-  inset?: number;
-  /** Отражение кромки: полоса rim px у края берёт фон на reach px снаружи (outward) или ближе к середине, свет усиливается в shine раз */
-  reflect?: Reflect;
-}
-interface Reflect { rim: number; reach: number; shine: number; radius: number; outward: boolean; exact?: boolean }
-
-/**
- * Вертикаль линзы: карта сдвигов с короткой заливкой (s 10px) и широким размытием (σ 40px). У карточек до
- * 80px высотой разность каналов от середины к краю растёт почти ровно, на LENS_SLOPE за пиксель, - фон
- * увеличен одинаково по всей высоте, мелкие детали не вытягиваются в полосы. У высоких плиток увеличение
- * к середине слабеет. Горизонталь - lensXUri: в долях блока ровно по всей ширине
- */
-const LENS_S = 10;
-const LENS_SD = 40;
-const LENS_SLOPE = 0.00455;
-/** Линза: увеличение из настройки, 100% - в 1.5 раза */
-export const lensZoom = (pct: number) => 1 + Math.max(0, pct) / 200;
-
-/**
- * Горизонталь линзы жидкого стекла: фон под блоком растянут в zoom раз от середины, одинаково по всей
- * ширине. Всё в долях блока (primitiveUnits='objectBoundingBox'), поэтому подходит блоку любой ширины.
- * Красная заливка левой половины и зелёная правой, размытые на половину ширины и делённые на
- * прозрачность, дают почти прямой наклон от края до края. Вертикаль так не сделать: масштаб
- * feDisplacementMap в долях блока Chromium считает от ширины и для y, и низкая карточка растягивалась
- * по высоте в разы. Вертикаль - в liquidUri, в пикселях
- */
-export function lensXUri(zoom: number): string {
-  // Разность каналов у края при размытии на половину ширины - её растягиваем до полного сдвига
-  const sd = 0.5;
-  const phi = (x: number) => 0.5 * (1 + erf(x / Math.SQRT2));
-  const k = r3(0.5 / (2 * (phi(0) - phi(-0.5 / sd)) / (phi(0) - phi(-1 / sd)) - 1));
-  const body = `<feFlood flood-color='red' result='f'/><feOffset dx='-0.5' result='p'/><feFlood flood-color='lime' x='0.5' width='1'/>`
-    + `<feComposite in2='p' operator='arithmetic' k2='1' k3='1'/><feGaussianBlur stdDeviation='${sd} 0'/><feColorMatrix values='${k} -${k} 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0 0 0 0 0 1'/>`
-    + `<feDisplacementMap in='SourceGraphic' scale='${r3(1 - 1 / zoom)}' xChannelSelector='R' yChannelSelector='G'/>`;
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg'><filter id='lx' x='0' y='0' width='1' height='1' primitiveUnits='objectBoundingBox' color-interpolation-filters='sRGB'>${body}</filter></svg>`;
-  return `url("data:image/svg+xml,${svg.replace(/</g, '%3C').replace(/>/g, '%3E')}#lx")`;
-}
-
-const r1 = (x: number) => Math.round(x * 10) / 10;
-const r3 = (x: number) => Math.round(x * 1000) / 1000;
-
-/** Фильтр из примитивов - в url() для backdrop-filter */
-const filterUrl = (body: string) => {
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg'><filter id='lg' x='0' y='0' width='1' height='1' color-interpolation-filters='sRGB'>${body}</filter></svg>`;
-  return `url("data:image/svg+xml,${svg.replace(/</g, '%3C').replace(/>/g, '%3E')}#lg")`;
-};
-
-/**
- * Карта сдвигов m из liquidUri: красный канал - сдвиг по x, зелёный - по y, 0.5 - без сдвига, 0 и 1 - полный.
- * Красная заливка f - перед ней. gain - доля полного сдвига, если масштаб сдвига больше нужного этой карте
- */
-function shiftMap(s: number, sd: number, inset = 0, gain = 1, res = 'm'): string {
-  // У края разность каналов равна erf(s/σ/√2) - растягиваем её до полного сдвига
-  const k = Math.round(500 * gain / erf(s / sd / Math.SQRT2)) / 1000;
-  return `${axisMap(s, 0, sd, inset, `${k} -${k} 0 0 0.5 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1`)} result='x'/>`
-    + `${axisMap(0, s, sd, inset, `0 0 0 0 0 ${k} -${k} 0 0 0.5 0 0 0 0 0 0 0 0 0 1`)}/>`
-    + `<feComposite in2='x' operator='arithmetic' k2='1' k3='1' result='${res}'/>`;
-}
-
-/**
- * Одна ось карты сдвигов: красная заливка до s от дальнего края, зелёная - от s у ближнего, обе размыты вдоль
- * оси. inset - край карточки отстоит от края слоя: заливки обрезаются по карточке, и у её края прозрачность
- * после размытия падает так же, как у края слоя. Последний примитив без result и без закрывающей скобки
- */
-const axisMap = (dx: number, dy: number, sd: number, inset: number, row: string) => (inset
-  ? `<feOffset in='f' dx='${-(dx && dx + inset)}' dy='${-(dy && dy + inset)}' result='p'/><feFlood x='${dx && inset}' y='${dy && inset}' width='99999' height='99999'/>`
-    + `<feComposite in='p' operator='in' result='p'/><feOffset in='f' dx='${-(dx && inset)}' dy='${-(dy && inset)}' result='q'/>`
-    + `<feFlood flood-color='lime' x='${dx && dx + inset}' y='${dy && dy + inset}' width='99999' height='99999'/><feComposite in2='q' operator='in'/>`
-  : `<feOffset in='f' dx='${-dx}' dy='${-dy}' result='p'/><feFlood flood-color='lime' x='${dx}' y='${dy}' width='99999' height='99999'/>`)
-  + `<feComposite in2='p' operator='arithmetic' k2='1' k3='1'/><feGaussianBlur stdDeviation='${dx ? sd : 0} ${dy ? sd : 0}'/><feColorMatrix values='${row}'`;
-
-/** Маска полосы у кромки k (rimParts): таблица от h - прямоугольника, отступившего от краёв на σ и размытого на σ */
-function rimMask(inset: number, rim: number, radius: number): string {
-  const sd = r1(Math.max(1, 0.39 * radius, rim / 2));
-  const m = Math.max(1, Math.round(sd));
-  const a = inset + m;
-  const fade = rim * 0.3;
-  const prof = (t: number) => t < 0 || t > rim ? 0 : t < fade ? 0.5 + 0.5 * t / fade : 0.5 + 0.5 * Math.cos(Math.PI * (t - fade) / (rim - fade));
-  // У прямого края h = Φ((t - m)/σ): по h находим расстояние t от края, по нему - яркость полосы
-  const table = Array.from({ length: 64 }, (_, i) => Math.round(prof(m + sd * probit(i / 63)) * 100) / 100).join(' ');
-  return `<feFlood result='ra'/><feOffset dx='-${a}' dy='-${a}' result='rb'/><feFlood x='${a}' y='${a}' width='99999' height='99999'/><feComposite in2='rb' operator='in'/>`
-    + `<feGaussianBlur stdDeviation='${sd}' result='h'/><feComponentTransfer result='k'><feFuncA type='table' tableValues='${table}'/></feComponentTransfer>`;
-}
-
-/**
- * Полоса у кромки - общая для отражения (reflectRim) и light (lightRimUri): маска k - яркость полосы по
- * глубине, и карта сдвигов rm - у края во всю силу внутрь (outward - наружу), к середине ноль.
- * Маска - таблица от h, размытого прямоугольника (как его строить - lightRimUri): линии равной глубины h
- * повторяют скругление блока. Карту раньше считали наклоном того же h, и Chromium размывал h заново для
- * каждого из пяти чтений (маска и четыре сдвинутые копии): на 32 карточках при прокрутке это была половина
- * цены стекла. Теперь по каждой оси ступенька, размытая только вдоль оси (axisMap, как у преломления): у
- * прямых краёв сдвиг тот же, а у угла - по диагонали, а не вдоль скругления. Так можно, пока скругление не
- * больше ступеньки: у круглой кнопки на диагонали обе ступеньки уже нулевые, и там (и с exact) карта
- * прежняя, по наклону h
- */
-function rimParts(inset: number, rim: number, radius: number, outward: boolean, exact = false): string {
-  const mask = rimMask(inset, rim, radius);
-  // Ступенька в s px от края, размыта на ss: по всей полосе (до rim) сдвиг упирается в полный, за ней спадает
-  const ss = r1(Math.max(1, rim / 4));
-  const s = Math.max(1, Math.round(rim + 2 * ss));
-  if (!exact && radius <= 2.5 * s) {
-    // Разность каналов axisMap в t px от края: 1 - Φ((t - s)/ss) / Φ(t/ss); на rim она дотягивается до 0.5
-    const phi = (x: number) => 0.5 * (1 + erf(x / Math.SQRT2));
-    const k = Math.ceil(520 / (1 - phi((rim - s) / ss) / phi(rim / ss))) / 1000;
-    const [p, n] = outward ? [-k, k] : [k, -k];
-    return mask + `<feFlood flood-color='red' result='f'/>`
-      + `${axisMap(s, 0, ss, inset, `${p} ${n} 0 0 0.5 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1`)} result='rx'/>`
-      + `${axisMap(0, s, ss, inset, `0 0 0 0 0 ${p} ${n} 0 0 0.5 0 0 0 0 0 0 0 0 0 1`)}/>`
-      + `<feComposite in2='rx' operator='arithmetic' k2='1' k3='1' result='rm'/>`;
-  }
-  // Разность h(+d) - h(-d) на внутренней границе полосы (|z| = 1.18) - с неё карта упирается в 0 или 1.
-  // h впереди - из красного канала g, позади - из зелёного gm. Пиксели из-за края блока прозрачны и
-  // читаются как h = 0: у края разность только растёт, сдвиг всё так же внутрь
-  const sd = r1(Math.max(1, 0.39 * radius, rim / 2));
-  const d = Math.max(1, Math.round(sd / 2));
-  const k = Math.round(1000 / (erf((1.18 + d / sd) / Math.SQRT2) - erf((1.18 - d / sd) / Math.SQRT2))) / 1000;
-  const slope = (dx: number, dy: number, row: string) => `<feOffset in='g' dx='${-dx}' dy='${-dy}' result='q'/>`
-    + `<feOffset in='gm' dx='${dx}' dy='${dy}'/><feComposite in2='q' operator='arithmetic' k2='1' k3='1'/><feColorMatrix values='${row}'`;
-  // Наклон h смотрит к середине: сдвиг по нему берёт фон глубже под карточкой, с обратным знаком - снаружи
-  const [p, n] = outward ? [`-${k}`, `${k}`] : [`${k}`, `-${k}`];
-  return mask
-    + `<feColorMatrix in='h' values='0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1' result='g'/><feColorMatrix in='h' values='0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 1' result='gm'/>`
-    + `${slope(d, 0, `${p} ${n} 0 0 0.5 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1`)} result='rx'/>`
-    + `${slope(0, d, `0 0 0 0 0 ${p} ${n} 0 0 0.5 0 0 0 0 0 0 0 0 0 1`)}/>`
-    + `<feComposite in2='rx' operator='arithmetic' k2='1' k3='1' result='rm'/>`;
-}
-
-/**
- * Отражение кромки жидкого стекла: у края карточки полоса шириной rim показывает то, что лежит на reach px
- * от края - снаружи (outward: яркая картинка рядом с карточкой подсвечивает её край своим цветом) или под
- * самой карточкой, ближе к середине. Фон снаружи видит только слой больше карточки (inset px с каждой
- * стороны), поэтому отражение того, что вокруг, есть лишь у слоя. Форма полосы и сдвиг - как у light
- * (lightRimUri), только прямоугольник отступает от краёв слоя ещё на inset. Копия фона размыта на
- * полтора пикселя: иначе край картинки ложился на кромку резким отрезком. Светится только то, что снаружи ярче фона под полосой: lighten, а
- * затем difference с тем же фоном дают max(копия - фон, 0) с непрозрачностью 1 (arithmetic с вычитанием
- * обнулил бы прозрачность, а с ней и цвет). Эта разница, усиленная в shine раз, прибавляется к стеклу base.
- * Сравнение - с фоном до преломления: так результат преломления читается один раз. Когда его читали
- * трижды (lighten, усиление, наложение), стекло с отражением давало 64 кадра/с вместо 127.
- * src - что отражается (по умолчанию фон), base пустой - на выходе одна полоса, прозрачная вне её,
- * soft - размытие копии, px. opaque - копия после размытия снова непрозрачна: у обычного filter за краем
- * блока пусто, и полоса у самой кромки тускнела бы (backdrop-filter там отражает фон зеркально).
- * Каждое чтение результата Chromium считает заново со всей цепочкой до него: второе чтение копии стоит
- * столько же, сколько первое. Поэтому усиление 1 (сила 50%) - без своего прохода
- */
-function reflectRim(inset: number, r: Reflect, base: string, src = 'SourceGraphic', soft = 1.5, opaque = false): string {
-  const g = r1(r.shine);
-  return rimParts(inset, r.rim, r.radius, r.outward, r.exact)
-    + `<feDisplacementMap in='${src}' in2='rm' scale='${r1(r.reach * 2)}' xChannelSelector='R' yChannelSelector='G'/><feGaussianBlur stdDeviation='${soft}'/>`
-    + (opaque ? `<feColorMatrix values='1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 1'/>` : '')
-    + `<feBlend in2='${src}' mode='lighten'/><feBlend in2='${src}' mode='difference'${g === 1 ? ` result='gl'` : ''}/>`
-    + (g === 1 ? '' : `<feColorMatrix values='${g} 0 0 0 0 0 ${g} 0 0 0 0 0 ${g} 0 0 0 0 0 1 0' result='gl'/>`)
-    + (base ? `<feComposite in2='k' operator='in'/><feComposite in='${base}' operator='arithmetic' k2='1' k3='1'/>`
-      // Одна полоса: её кладут поверх (mix-blend-mode к результату стекла Chromium не применяет), и где
-      // отражать нечего, она должна быть прозрачной, а не чёрной. Непрозрачность - сумма каналов (не
-      // меньше любого из них, иначе цвет срезало бы): чёрная заливка с прозрачностью 1 - сумма, вычтенная
-      // из отражения, оставляет его цвет и даёт ему такую непрозрачность
-      : `<feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1 -1 -1 0 1'/>`
-        + `<feComposite in='gl' operator='arithmetic' k2='1' k3='-1'/><feComposite in2='k' operator='in'/>`);
-}
-
-/**
- * Отражение того, что на самой карточке: текст, флаг, цифры пинга у края отражаются в кромке. Стекло
- * под содержимым его не видит, поэтому фильтр стоит у слоя поверх содержимого (surfaceRules). Карточка со
- * своим стеклом - корень фона для потомков: слою видны только её заливка, рамка и содержимое, полупрозрачные.
- * Их кладём на чёрное (пустое отражения не даёт), и на выходе остаётся одна полоса у края: яркое с карточки
- * на reach px ближе к середине, полупрозрачное там, где отражение слабое. Раньше им просто ставили
- * непрозрачность 1: при карточках с непрозрачностью 0 край свечения (точка пинга, активный пункт «Свечение»)
- * становился сплошным цветом, а почти прозрачные точки получали случайный цвет - вокруг шли цветные кольца.
- * Копия размыта на 4px: при полутора у верхнего края группы читалась копия её названия, будто текст двоится.
- * fill - то же для обычного filter у содержимого карточки (surfaceRules): ему видно только содержимое, без
- * заливки карточки, поэтому оно кладётся на её цвет (cardFill), а полоса - поверх самого содержимого.
- * Карта сдвигов - прежняя, по наклону h (exact): filter у содержимого и так почти бесплатен, а вид одобрен
- */
-function contentRimUri(s: ThemeConfig['surfaces'], radius: number, reach?: number, fill?: string): string {
-  const g = reflectGeo(s);
-  return filterUrl(`<feFlood${fill ? ` flood-color='${fill}'` : ''}/><feComposite in='SourceGraphic' operator='over' result='s'/>`
-    + reflectRim(0, { rim: g.rim, reach: reach ?? g.reach, shine: g.shine, radius, outward: false, exact: true }, '', 's', 4, !!fill)
-    + (fill ? `<feComposite in2='SourceGraphic' operator='over'/>` : ''));
-}
-
 /**
  * Заливка карточек схемы, умноженная на её непрозрачность, - как слою «На карточке» видна карточка под
  * содержимым. Свой градиент - средним цветом точек. Цвет - rgb(): решётка в data:-адресе начала бы якорь
@@ -652,55 +415,6 @@ function cardFill(cfg: ThemeConfig, scheme: Scheme): string {
   const k = cardAlpha(s) / 100 / Math.max(1, cols.length);
   const ch = (key: 'r' | 'g' | 'b') => Math.round(cols.reduce((t, c) => t + c[key] * c.a, 0) * k);
   return `rgb(${ch('r')},${ch('g')},${ch('b')})`;
-}
-
-/** Обратная функция нормального распределения: бисекцией по erf */
-function probit(p: number): number {
-  if (p <= 0) return -Infinity;
-  if (p >= 1) return Infinity;
-  let lo = -8, hi = 8;
-  for (let i = 0; i < 50; i++) {
-    const mid = (lo + hi) / 2;
-    if (0.5 * (1 + erf(mid / Math.SQRT2)) < p) lo = mid; else hi = mid;
-  }
-  return (lo + hi) / 2;
-}
-
-/**
- * Жидкое стекло light: кромка светится тем, что лежит под стеклом в глубине, как в толстом стекле, где
- * свет уходит к краям: цветная кнопка под серединой панели подсвечивает её верхнюю и нижнюю кромку, а
- * середина - фон как есть. У края берётся копия фона на reach px ближе к середине. Светится только то,
- * что в ней ярче фона у самого края (lighten по каналам), и эта разница усиливается в shine/100 раз:
- * D + g·(max(копия, D) - D). На ровном фоне копия совпадает с краем, и кромки не видно вовсе.
- * arithmetic с k2 + k3 = 1 оставляет прозрачность единицей. always - светлая рамка на любом фоне: копия
- * насыщеннее в 1.6 раза и целиком ярче в shine/100 раз.
- * Полоса повторяет скругление блока радиуса radius. Фильтр формы блока не знает (SourceAlpha в
- * backdrop-filter непрозрачен везде), поэтому форма строится сама: прямоугольник, отступивший от краёв на
- * σ, размыт на σ = 0.39·radius. Линии равной «глубины» h у такого размытия скруглены, и при этом σ та, что
- * проходит по краю (h = 0.16), совпадает со скруглением блока и у прямых краёв, и на диагонали угла.
- * Маска свечения - таблица от h: у самого края вполовину (край темнее, как у толстого стекла), сильнее
- * всего на трети полосы и к rim до нуля. Сдвиг - вдоль наклона h, усиленного так, что по всей полосе он
- * упирается в полный reach: копия фона ровная, а не растянутая. Сразу за полосой сдвиг спадает и фон
- * складывается, но маска там уже ноль. Наклон - разность h в σ/2 по обе стороны: шаг в px блока растёт
- * вместе с размытием при масштабе экрана и zoom кнопки. Свёртка 3×3 брала соседние пиксели экрана, и на
- * крупной кнопке (σ 25 px × 1.5 × 1.5) их разница - пара ступенек из 255: сдвиг дрожал, кромка рябила.
- * σ не меньше rim/2 - иначе у острых углов наклон h был бы только в паре пикселей у края.
- * Без размытия стекла включается мягкое сглаживание. Одна выборка фона - легче обычного жидкого стекла.
- * Маску и карту строит rimParts: у карточек карта - ступеньки по осям, по наклону h - только у круглых кнопок.
- * diffuse - свет берётся не копией фона в reach px, а фоном, размытым на reach/2: кромку подсвечивает пятно
- * рядом, без отражения формы. Карта сдвигов тогда не нужна, а дорого именно её построение: на 32 карточках
- * при прокрутке 132 кадра/с вместо 100
- */
-export function lightRimUri(rim: number, reach: number, shine: number, smooth: LiquidSmooth = 'off', radius = 14, always = false, diffuse = false): string {
-  const g = r1(shine / 100);
-  const lit = always
-    ? `<feColorMatrix type='saturate' values='1.6'/><feComponentTransfer><feFuncR type='linear' slope='${g}'/><feFuncG type='linear' slope='${g}'/>`
-      + `<feFuncB type='linear' slope='${g}'/></feComponentTransfer>`
-    : `<feBlend in2='SourceGraphic' mode='lighten'/><feComposite in2='SourceGraphic' operator='arithmetic' k2='${g}' k3='${r1(1 - g)}'/>`;
-  const copy = diffuse ? `<feGaussianBlur in='SourceGraphic' stdDeviation='${r1(reach / 2)}'/>`
-    : `<feDisplacementMap in='SourceGraphic' in2='rm' scale='${r1(reach * 2)}' xChannelSelector='R' yChannelSelector='G'/>`;
-  const glow = `${copy}${lit}<feComposite in2='k' operator='in'/><feComposite in2='SourceGraphic' operator='over'/>`;
-  return filterUrl((diffuse ? rimMask(0, rim, radius) : rimParts(0, rim, radius, false)) + glow + (smooth === 'soft' ? `<feGaussianBlur stdDeviation='0.5'/>` : ''));
 }
 
 /** Скругление карточек в px: rounded-xl клиента - --radius × 1.4 (см. surfaceRules) */
@@ -718,12 +432,6 @@ const edgeFrame = (v: string, radius: number) => {
   return `border-image: var(${v}) ${c} / ${c}px stretch`;
 };
 
-/** Отражение кромки: ширина полосы, откуда она берёт фон (reach), на сколько слой стекла больше карточки (pad), усиление света */
-const reflectGeo = (s: ThemeConfig['surfaces']) => {
-  const rim = s.liquidReflectWidth;
-  const reach = rim + 6;
-  return { rim, reach, pad: reach + 4, shine: 2 * s.liquidReflectShine / 100 };
-};
 /**
  * Стеклянные поверхности со своими настройками: на них слой жидкого стекла с отражением. Окна и меню клиента
  * с классами плиток (rounded-2xl border-stroke) - без слоя: его position: relative перебивал fixed окон, и
@@ -755,7 +463,8 @@ function liquidFilter(s: ThemeConfig['surfaces'], radius?: number, outer = false
   // прокрутки. Остаётся пустое размытие - оно держит стекло карточки корнем фона для слоя «На карточке»
   if (s.liquidStrength <= 0 && lens <= 1 && !g) return s.liquidSmooth === 'soft' ? 'blur(0.5px)' : 'blur(0px)';
   const main = liquidUri(s.liquidStrength, s.liquidEdge, s.liquidSmooth, s.liquidRainbow,
-    { lens, inset: g && outer ? g.pad : 0, reflect: g ? { rim: g.rim, reach: g.reach, shine: g.shine, radius: Math.max(0, radius!), outward: outer } : undefined });
+    { lens, inset: g && outer ? g.pad : 0, reflect: g ? { rim: g.rim, reach: g.reach, shine: g.shine, radius: Math.max(0, radius!), outward: outer } : undefined,
+      fold: s.liquidProfile === 'fold' ? Math.max(0, radius ?? cardRadius(s)) : undefined, foldBlur: s.liquidFoldBlur, foldBlurWhole: s.blur > 0 });
   return lens > 1 ? `${lensXUri(lens)} ${main}` : main;
 }
 /** Скругление стеклянной кнопки подключения: тумблер - капсула (152×74, у «Нити» 176×52), шар - круг 128px или углы из настроек */
@@ -763,38 +472,6 @@ const powerRadius = (pw: ThemeConfig['power']) => pw.style === 'toggle' ? toggle
 /** Фильтр стекла light для блока со скруглением radius */
 const lightFilter = (s: ThemeConfig['surfaces'], radius: number) =>
   lightRimUri(s.liquidRim, s.liquidReach, s.liquidShine, s.blur < 2 ? 'soft' : 'off', radius, s.liquidRimAlways, s.liquidLightDiffuse);
-
-/** Каналы для радужности: только красный, только зелёный, только синий; прозрачность - 1 */
-const CHANNEL = ['1 0 0 0 0 0 0 0 0 0 0 0 0 0 0', '0 0 0 0 0 0 1 0 0 0 0 0 0 0 0', '0 0 0 0 0 0 0 0 0 0 0 0 1 0 0'].map((m) => `${m} 0 0 0 0 1`);
-
-/** Сколько выборок фона на точку стекла: для предупреждения о нагрузке в панели */
-export const liquidSamples = (smooth: LiquidSmooth, rainbow: number) => (rainbow > 0 ? 3 : 1) * (smooth !== 'exact' ? 1 : rainbow > 0 ? 2 : 4);
-
-/** Сдвиг фона по карте m из liquidUri: одна выборка или несколько, один канал или три. res - имя итога, если он нужен дальше */
-function refraction(scale: number, smooth: LiquidSmooth, rainbow: number, res = ''): string {
-  const disp = (map: string, sc: number, res: string) =>
-    `<feDisplacementMap in='SourceGraphic' in2='${map}' scale='${sc}' xChannelSelector='R' yChannelSelector='G' result='${res}'/>`;
-  const avg = (a: string, b: string, res: string) => `<feComposite in='${a}' in2='${b}' operator='arithmetic' k2='0.5' k3='0.5' result='${res}'/>`;
-  // ¼ пикселя в единицах карты, но не меньше одного шага из 255. С радужностью - две выборки по диагонали
-  const lv = Math.round(Math.max(1, Math.round(63.75 / scale)) / 255 * 1e4) / 1e4;
-  const taps = smooth !== 'exact' ? [] : rainbow > 0 ? [[lv, lv], [-lv, -lv]] : [[lv, lv], [lv, -lv], [-lv, lv], [-lv, -lv]];
-  const jitter = taps.map(([x, y], i) => `<feColorMatrix in='m' values='1 0 0 0 ${x} 0 1 0 0 ${y} 0 0 1 0 0 0 0 0 1 0' result='j${i}'/>`).join('');
-  /** Фон, сдвинутый с масштабом sc, в результат res */
-  const shifted = (sc: number, res: string) => {
-    if (!taps.length) return disp('m', sc, res);
-    const each = taps.map((_, i) => disp(`j${i}`, sc, `${res}${i}`)).join('');
-    return taps.length === 2 ? each + avg(`${res}0`, `${res}1`, res)
-      : each + avg(`${res}0`, `${res}1`, `${res}a`) + avg(`${res}2`, `${res}3`, `${res}b`) + avg(`${res}a`, `${res}b`, res);
-  };
-  const a = (rainbow / 100) * 0.3;
-  const out = rainbow <= 0 ? shifted(scale, 'o')
-    : shifted(r1(scale * (1 + a)), 'sr') + shifted(scale, 'sg') + shifted(r1(scale * (1 - a)), 'sb')
-      + `<feColorMatrix in='sr' values='${CHANNEL[0]}' result='cr'/><feColorMatrix in='sg' values='${CHANNEL[1]}' result='cg'/><feColorMatrix in='sb' values='${CHANNEL[2]}'/>`
-      + `<feComposite in2='cr' operator='arithmetic' k2='1' k3='1'/><feComposite in2='cg' operator='arithmetic' k2='1' k3='1'/><feComposite in2='sg' operator='in' result='o'/>`;
-  // Мягкое: крайний пиксель после размытия прозрачен на 16% - под рамкой не видно. Наложить его поверх
-  // резкого стоило бы 20% кадров: второе чтение результата o заставляет держать его в памяти
-  return jitter + out + (smooth === 'soft' ? `<feGaussianBlur stdDeviation='0.5'${res ? ` result='${res}'` : ''}/>` : '');
-}
 
 /**
  * Стекло по ползункам «Карточки и плитки» - даже если сами карточки другие (сплошные, контур).
@@ -861,6 +538,7 @@ function surfaceRules(cfg: ThemeConfig): string {
     out += rule(`${P} .rounded-md`, ['border-radius: calc(var(--radius) * 0.8)']);
     out += rule(`${P} :is(.rounded-sm, .rounded)`, ['border-radius: calc(var(--radius) * 0.6)']);
     out += rule(`${P} :is(${POPUPS}, [data-slot="sidebar-inner"])`, ['border-radius: calc(var(--radius) * 1.4) !important']);
+    out += rule(`${P} ${BANNER}`, ['border-radius: calc(var(--radius) * 1.6) !important']);
   }
 
   if (s.custom) {
@@ -894,6 +572,21 @@ function surfaceRules(cfg: ThemeConfig): string {
       `border-color: ${border === 'transparent' ? 'var(--stroke)' : border} !important`,
       `backdrop-filter: blur(${Math.max(s.blur, 18)}px) saturate(${s.saturate}%) !important`
     ]);
+    // Списки и меню клиента с классами плиток (rounded-2xl border-stroke) берут стекло карточек - правило плиток
+    // сильнее: с жидким стеклом это прозрачная линза со складкой у кромки, и пользователю она нравится. Заливку им
+    // дают плотнее карточек на 20%, чтобы пункты читались поверх того, что под списком, но не меньше порога: у почти
+    // прозрачных карточек список иначе сливался бы с тем, что под ним. :not(#kt) - вес выше правила плиток.
+    // Карточкам «Без фона» стекла брать неоткуда - окна и меню остаются матовыми. Плашка обновления - как списки
+    const tilePops = `${P} :is(${POPUPS}).rounded-2xl.border-stroke:not(#kt)`;
+    const popStroke = border === 'transparent' ? 'var(--stroke)' : border;
+    if (s.fill === 'transparent') {
+      out += rule([tilePops, `${P} ${BANNER}`], [`background: ${cm('var(--popover)', 78)} !important`, 'border-color: var(--stroke) !important',
+        'border-width: 1px !important', `backdrop-filter: blur(${Math.max(s.blur, 18)}px) saturate(${s.saturate}%) !important`]);
+    } else {
+      const popFill = `${grain}${cm('var(--card)', Math.min(100, Math.max(alpha + 20, liquidOn(s) || s.blur >= 8 ? 45 : 70)))}`;
+      out += rule(tilePops, [`background: ${popFill} !important`]);
+      out += rule(`${P} ${BANNER}`, [`background: ${popFill} !important`, `border-color: ${popStroke} !important`, `backdrop-filter: ${blur} !important`]);
+    }
     out += rule(`${P} [data-sonner-toast]`, [
       `background: ${cm('var(--popover)', Math.max(alpha, 85))} !important`,
       'border-radius: var(--radius) !important',
@@ -913,11 +606,12 @@ function surfaceRules(cfg: ThemeConfig): string {
     if (sbLiquid) out += rule(sbSel, [edgeFrame('--kt-edge-sb', sidebarRadius(s))]);
     for (const { scheme, sel } of schemeScopes(cfg.mode)) {
       const img = (radius: number) => edgeLightImage(radius, scheme, s.liquidEdgeLight);
-      const pw = powerRadius(cfg.power);
+      const pw = powerRadius(cfg.power), w = cfg.power.ringWidth;
       out += rule(sel, [`--kt-edge: ${img(cardRadius(s))}`, `--kt-edge-lg: ${img(s.radius * 16)}`, `--kt-edge-2xl: ${img(s.radius * 16 * 1.6)}`,
         sbLiquid && `--kt-edge-sb: ${img(sidebarRadius(s))}`,
         // Кнопка подключения: скругление знает только генератор, поэтому в переменной всё значение целиком
-        powerGlassy(cfg.power) && `--kt-edge-pw-f: ${img(pw)} ${edgeLightSlice(pw)} / ${edgeLightSlice(pw)}px stretch`]);
+        // толщина линии - её же рамка, а сила растёт с толщиной, чтобы ползунок был виден и при слабом свете
+        powerGlassy(cfg.power) && w > 0 && `--kt-edge-pw-f: ${edgeLightImage(pw, scheme, s.liquidEdgeLight, w, Math.min(100, Math.max(s.liquidEdgeLight, 14 * w)))} ${edgeLightSlice(pw)} / ${edgeLightSlice(pw)}px stretch`]);
     }
   }
 
@@ -998,7 +692,7 @@ function surfaceRules(cfg: ThemeConfig): string {
       // Стиль выбранного со своей тенью (свечение, неон...) задан ниже и перекрывает эту
       out += rule([SELECTED, `${P} [class*="from-gradient-start-power-on/[0.06]"]`], ['box-shadow: var(--kt-shadow-card) !important']);
     }
-    if (cfg.shadows.popups) out += rule([`${P} :is(${POPUPS})`, `${P} [data-sonner-toast]`], ['box-shadow: var(--kt-shadow-pop) !important']);
+    if (cfg.shadows.popups) out += rule([`${P} :is(${POPUPS})`, `${P} ${BANNER}`, `${P} [data-sonner-toast]`], ['box-shadow: var(--kt-shadow-pop) !important']);
     // Активная кнопка режима внизу боковой панели (Правила/Глобальный) - как активная вкладка, со своей
     // тенью клиента (shadow-sm), которая иначе оставалась при «Без тени»
     if (cfg.shadows.buttons) out += rule([`${P} [data-slot="button"]:is([data-variant="default"], [data-variant="outline"], [data-variant="destructive"], [data-variant="secondary"])`,
@@ -1035,7 +729,7 @@ function surfaceRules(cfg: ThemeConfig): string {
   // линией у боковой панели и под заголовком. Расширяем области прокрутки наружу, а содержимое
   // возвращаем на место отступом той же величины. Слева у страницы и так есть 8px
   const reach = shadowReach(cfg.shadows, s.hover === 'lift' || s.groupHover === 'lift' || s.profileHover === 'lift');
-  const selGlow = (v: SelectedStyle) => v === 'glow' ? 22 : v === 'neon' ? 16 : 0;
+  const selGlow = (v: SelectedStyle) => v === 'glow' ? 16 : v === 'halo' ? 3 : 0;
   const glowReach = Math.max([s.hover, s.groupHover, s.profileHover].includes('glow') ? 18 : 0, selGlow(s.selected), selGlow(s.profileSelected),
     s.selectedHover === 'glow' || s.profileSelectedHover === 'glow' ? 10 : 0);
   const roomL = Math.min(40, Math.ceil(Math.max(reach.left, glowReach)));
@@ -1100,41 +794,34 @@ function surfaceRules(cfg: ThemeConfig): string {
   if (sw === 'transparent') out += rule(SW, ['background: transparent !important', 'border-color: transparent !important', 'backdrop-filter: none !important']);
 
   // Активный пункт меню
-  const nav = `${P} [data-slot="sidebar-menu-button"][data-active="true"]`;
+  const sideNav = `${P} [data-slot="sidebar-menu-button"][data-active="true"]`;
+  // Разделы на странице настроек (с 1.7) - такое же меню, только без data-slot. Пока стиль «Как в клиенте», его не трогаем
+  const setNav = `${P} ${SETTINGS_NAV} button[aria-current="page"]`;
+  const nav = s.settingsNav === 'same' ? [sideNav, setNav] : [sideNav];
+  const navAt = (tail: string) => nav.map((x) => x + tail);
   if (s.navActive === 'fill') out += rule(nav, [`background: ${cm('var(--primary)', 16)} !important`, 'color: var(--primary) !important', 'box-shadow: none !important']);
   if (s.navActive === 'gradient') out += rule(nav, ['background: linear-gradient(135deg, color-mix(in srgb, var(--gradient-start-power-on) 30%, transparent), color-mix(in srgb, var(--gradient-end-power-on) 22%, transparent)) !important', 'box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stroke-power-on) 45%, transparent) !important']);
-  if (s.navActive === 'glow') out += rule(nav, ['background: var(--primary) !important', 'color: var(--primary-foreground) !important', `box-shadow: 0 4px 16px ${cm('var(--primary)', 45)} !important`]);
+  if (s.navActive === 'glow') out += rule(nav, ['background: var(--primary) !important', 'color: var(--primary-foreground) !important', `box-shadow: 0 6px 18px -5px ${cm('var(--primary)', 60)} !important`]);
   if (s.navActive === 'solid') out += rule(nav, ['background: var(--foreground) !important', 'color: var(--background) !important', 'box-shadow: none !important']);
+  if (s.navActive === 'outline') out += rule(nav, ['background: transparent !important', 'color: var(--primary) !important', 'box-shadow: inset 0 0 0 1.5px var(--primary) !important']);
+  // Свет слева тает к правому краю, иконка цветом акцента
+  if (s.navActive === 'beam') out += rule(nav, [`background: linear-gradient(90deg, ${cm('var(--primary)', 30)}, ${cm('var(--primary)', 4)} 88%) !important`, 'box-shadow: none !important']) + rule(navAt(' > svg'), ['color: var(--primary)']);
+  // Приподнятая плитка: плотный цвет карточек, тонкая кромка и тень под ней
+  if (s.navActive === 'tile') out += rule(nav, ['background: var(--card) !important', `box-shadow: inset 0 0 0 1px ${cm('var(--stroke)', 80)}, inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(0, 0, 0, 0.14), 0 5px 14px -4px rgba(0, 0, 0, 0.26) !important`]);
+  // Без подложки: светящаяся точка у правого края, а в свёрнутой панели - под иконкой
+  if (s.navActive === 'dot') {
+    out += rule(nav, ['position: relative', 'background: transparent !important', 'box-shadow: none !important']);
+    out += rule(navAt(' > svg'), ['color: var(--primary)']);
+    out += rule(navAt('::before'), ['content: ""', 'position: absolute', 'right: 10px', 'top: calc(50% - 3px)', 'width: 6px', 'height: 6px', 'border-radius: 50%', 'background: var(--primary)', `box-shadow: 0 0 9px 1px ${cm('var(--primary)', 65)}`]);
+    out += rule(`${P} [data-collapsible="icon"] [data-slot="sidebar-menu-button"][data-active="true"]::before`, ['right: calc(50% - 2px)', 'top: auto', 'bottom: 0', 'width: 4px', 'height: 4px']);
+    if (nav.length > 1) out += rule(`${setNav}.px-0::before`, ['right: calc(50% - 2px)', 'top: auto', 'bottom: 0', 'width: 4px', 'height: 4px']);
+  }
   if (s.navActive === 'bar') {
     out += rule(nav, [`background: ${cm('var(--accent)', 70)} !important`, 'box-shadow: none !important']);
-    out += rule(`${nav}::before`, ['content: ""', 'position: absolute', 'left: 0', 'top: 22%', 'bottom: 22%', 'width: 3px', 'border-radius: 3px', 'background: var(--primary)']);
-  }
-  // Увеличение: рамка клиента, а сам пункт крупнее. Клиент плавно меняет у пунктов только размеры
-  // и цвета - добавляем transform, чтобы пункт рос и уменьшался при переходе между страницами
-  if (s.navActive === 'scale') {
-    out += rule(`${P} [data-slot="sidebar-menu-button"]`, ['transition-property: width, height, padding, color, background-color, box-shadow, transform']);
-    out += rule(nav, ['transform: scale(1.06)']);
+    out += rule(navAt('::before'), ['content: ""', 'position: absolute', 'left: 0', 'top: 22%', 'bottom: 22%', 'width: 3px', 'border-radius: 3px', 'background: var(--primary)']);
   }
   if (s.navActive === 'capsule') out += rule(nav, ['border-radius: 999px !important', `background: ${cm('var(--primary)', 16)} !important`, 'color: var(--primary) !important',
     `box-shadow: inset 0 0 0 1px ${cm('var(--primary)', 40)} !important`]);
-  if (s.navActive === 'neon') {
-    out += rule(nav, [`background: ${cm('var(--primary)', 10)} !important`, 'color: var(--primary) !important',
-      `box-shadow: 0 0 0 1px var(--primary), 0 0 8px ${cm('var(--primary)', 45)}, inset 0 0 8px ${cm('var(--primary)', 22)} !important`, `text-shadow: 0 0 8px ${cm('var(--primary)', 60)}`]);
-    out += rule(`${nav} > svg`, [`filter: drop-shadow(0 0 3px ${cm('var(--primary)', 70)})`]);
-  }
-  // Полоска и точка - ::before (::after занят эффектом нажатия). Встают от пункта списка (li.relative)
-  if (s.navActive === 'underline') {
-    out += rule(nav, ['background: transparent !important', 'box-shadow: none !important']);
-    out += rule(`${nav}::before`, ['content: ""', 'position: absolute', 'left: 8px', 'right: 8px', 'bottom: 2px', 'height: 2px', 'border-radius: 2px',
-      'background: linear-gradient(90deg, var(--gradient-start-power-on), var(--gradient-end-power-on))']);
-  }
-  if (s.navActive === 'dot') {
-    out += rule(nav, [`background: ${cm('var(--accent)', 70)} !important`, 'box-shadow: none !important']);
-    out += rule(`${nav}::before`, ['content: ""', 'position: absolute', 'right: 10px', 'top: 50%', 'width: 6px', 'height: 6px', 'margin-top: -3px', 'border-radius: 50%',
-      'background: var(--primary)', `box-shadow: 0 0 6px ${cm('var(--primary)', 70)}`]);
-    // В свёрнутой панели от пункта остаётся иконка - точка уходит в угол, чтобы не лечь на неё
-    out += rule(`${P} [data-slot="sidebar"][data-state="collapsed"] [data-slot="sidebar-menu-button"][data-active="true"]::before`, ['right: 2px', 'top: 2px', 'width: 5px', 'height: 5px', 'margin-top: 0']);
-  }
   // Жидкое стекло: капля с бликами сверху и снизу, фон под ней преломляется у краёв. Подложка - тоном
   // акцента, иначе на светлой панели белая капля не видна
   if (s.navActive === 'liquid') out += rule(nav, [`border-radius: ${s.navRadius}px !important`, 'color: var(--primary) !important',
@@ -1142,10 +829,15 @@ function surfaceRules(cfg: ThemeConfig): string {
     'backdrop-filter: blur(2px) saturate(180%) var(--kt-liquid-sm) !important',
     `box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px ${cm('var(--foreground)', 10)}, 0 4px 14px rgba(0, 0, 0, 0.18) !important`]);
   // Свой цвет активного пункта. Стили на акценте и цвете кнопки перекрашивают их переменные, у рамки
-  // клиента (и «Увеличения» с ней) это цвет рамки, у инверсии - заливка
+  // клиента это цвет рамки, у инверсии - заливка
   const nc = pickColor(s.navColor, s.navCustom);
-  if (nc) out += rule(nav, [...accentVars(nc, true), (s.navActive === 'app' || s.navActive === 'scale') && `--tw-ring-color: ${nc}`,
+  if (nc) out += rule(nav, [...accentVars(nc, true), s.navActive === 'app' && `--tw-ring-color: ${nc}`,
     ...(s.navActive === 'solid' ? [`background: ${nc} !important`, `color: ${onColor(nc)} !important`] : [])]);
+  if (nav.length > 1 && s.navActive !== 'app') {
+    // Своя рамка пункта (border-stroke-power-on) спорила бы со стилем: убираем, а текст отступом оставляем на месте
+    out += rule(setNav, ['position: relative', 'border: 0 !important']) + rule(`${setNav}:not(.px-0)`, ['padding-inline: calc(0.625rem + 1px)']);
+    if (s.settingsNavText > 0) out += rule(`${P} ${SETTINGS_NAV} button.h-8:not([aria-current], :hover)`, [`color: ${cm('var(--foreground)', s.settingsNavText, 'var(--muted-foreground)')}`]);
+  }
   // Тем же цветом - активная кнопка режима (Правила/Глобальный): её градиент и рамка - цвета кнопки подключения
   out += rule(`${P} [data-slot="sidebar-footer"] button[class*="from-gradient-start-power-on/15"]`, accentVars(nc));
 
@@ -1155,54 +847,46 @@ function surfaceRules(cfg: ThemeConfig): string {
   const pm = (k: number) => cm('var(--primary)', k);
   const tint = (k: number) => `color-mix(in srgb, var(--primary) ${k}%, ${card})`;
   const bgSel = (bg: string) => `background: ${cardGrain}${bg}${edgeBox(s)} !important`;
-  const bar = (c: string) => `linear-gradient(${c}, ${c})`;
   // Рамка выбранного - той же толщины, что у остальных карточек: стоило ей стать толще, и при щелчке
   // выбранная карточка вырастала, а прежняя сжималась - ряд прыгал. Если у карточек рамки нет, цвет
   // рамки выбранного рисуем контуром по внутреннему краю: контур не занимает места
   const selOutline = s.custom && bw === 0;
   const bc = (c: string, w = 1): Decl[] => selOutline || w > 1 ? [`outline: ${w}px solid ${c}`, `outline-offset: -${w}px`, w > 1 && 'border-color: transparent !important']
     : [`border-color: ${c} !important`];
-  // Контур рисуется поверх фона и псевдоэлементов, и полосы у края (подчёркивание, полоска слева, полоска
-  // пинга) теряли под ним пиксель - а при дробном масштабе экрана то один, то два, и толщина полосы
+  // Контур рисуется поверх фона и псевдоэлементов, и полосы у края (полоска пинга) теряли под ним пиксель - а при дробном масштабе экрана то один, то два, и толщина полосы
   // плясала от сервера к серверу. Ставим их внутрь контура, как раньше они стояли внутри рамки
   // Насколько контур заходит дальше настоящей рамки (у клиента без своих поверхностей она 1px)
-  const frameOf = (v: SelectedStyle) => Math.max(0, (v === 'brutal' ? 2 : selOutline ? 1 : 0) - (s.custom ? bw : 1));
-  const fw = frameOf(s.selected);
+  const fw = Math.max(0, (selOutline ? 1 : 0) - (s.custom ? bw : 1));
   const baseSel = s.custom ? [`backdrop-filter: ${cardBlur} !important`, `border-width: ${bw}px !important`] : [];
-  // Стили выбранного - и у сервера, и у текущего профиля. ci - отступ уголков от края: у профиля
-  // скругление больше, и уголки у самого края оно срезало бы
-  const selDecls = (v: Exclude<SelectedStyle, 'app'>, fw: number, ci = 5): Decl[] => ({
+  // Стили выбранного - и у сервера, и у текущего профиля
+  const selDecls = (v: Exclude<SelectedStyle, 'app'>): Decl[] => ({
     tint: [bgSel(tint(16)), ...bc(pm(55))],
     gradient: [bgSel(`linear-gradient(115deg, ${pm(30)}, ${pm(6)})`), ...bc(pm(50))],
-    glow: [bgSel(tint(14)), ...bc(pm(70)), `box-shadow: 0 0 0 1px ${pm(45)}, 0 0 22px ${pm(35)} !important`],
-    outline: [bgSel(card), 'border-color: transparent !important', 'box-shadow: inset 0 0 0 2px var(--primary) !important'],
-    bar: [bgSel(tint(9)), ...bc(pm(35)), `box-shadow: inset ${3 + fw}px 0 0 var(--primary) !important`],
+    // Чёткая линия по рамке и мягкий свет от неё - наружу и внутрь
+    glow: [bgSel(tint(9)), ...bc(pm(92)), `box-shadow: 0 0 18px -2px ${pm(50)}, inset 0 0 16px -5px ${pm(38)} !important`],
+    outline: [bgSel(card), 'border-color: transparent !important', 'box-shadow: inset 0 0 0 1.5px var(--primary) !important'],
     power: [bgSel('linear-gradient(115deg, color-mix(in srgb, var(--gradient-start-power-on) 30%, transparent), color-mix(in srgb, var(--gradient-end-power-on) 14%, transparent))'), ...bc('color-mix(in srgb, var(--stroke-power-on) 60%, transparent)')],
-    // Неон: яркая рамка, свечение снаружи и внутри
-    neon: [bgSel(tint(8)), ...bc('var(--primary)'), `box-shadow: 0 0 4px ${pm(80)}, 0 0 16px ${pm(45)}, inset 0 0 12px ${pm(30)} !important`],
-    // Необрутализм: рамка цвета текста и жёсткая тень без размытия, карточка чуть приподнята.
-    // Рамка 2px - контуром, по той же причине: настоящая рамка толще обычной раздвигала карточку
-    brutal: [bgSel(tint(22)), ...bc('var(--foreground)', 2), 'box-shadow: 4px 4px 0 var(--foreground) !important', 'translate: -2px -2px'],
-    stripes: [bgSel(`repeating-linear-gradient(135deg, ${pm(16)} 0 6px, transparent 6px 12px), ${tint(8)}`), ...bc(pm(55))],
-    // Блик и сияние анимируют позицию фона - её нельзя задавать с !important, поэтому фон по частям.
-    // Сама анимация - в motionRules, общим списком с остальными (selectedAnims)
-    shine: [`background-color: ${tint(12)} !important`, 'background-image: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.16) 50%, transparent 62%) !important',
-      'background-size: 250% 100% !important', 'background-repeat: no-repeat !important', ...bc(pm(50))],
+    // Сияние анимирует позицию фона - её нельзя задавать с !important, поэтому фон по частям. Сама анимация - в
+    // motionRules (selectedAnims)
     aurora: [`background-color: ${card} !important`, `background-image: linear-gradient(120deg, color-mix(in srgb, var(--gradient-start-power-on) 34%, transparent), ${pm(16)}, color-mix(in srgb, var(--gradient-end-power-on) 34%, transparent), ${pm(10)}) !important`,
       'background-size: 300% 100% !important', ...bc(pm(45))],
-    // Уголки-скобки, как рамка прицела. Отступ 5px - чтобы скругление карточки их не срезало
-    corners: [bgSel(['left C top C / 12px 2px', 'left C top C / 2px 12px', 'right C top C / 12px 2px', 'right C top C / 2px 12px',
-      'left C bottom C / 12px 2px', 'left C bottom C / 2px 12px', 'right C bottom C / 12px 2px', 'right C bottom C / 2px 12px']
-      .map((p) => `${bar('var(--primary)')} ${p.replace(/C/g, `${ci}px`)} no-repeat`).join(', ') + `, ${tint(10)}`), ...bc(pm(25))],
-    // Вдавленная: внутренние тени, как нажатая клавиша (неоморфизм)
-    inset: [bgSel(tint(6)), 'border-color: transparent !important', 'box-shadow: inset 3px 3px 8px rgba(0, 0, 0, 0.35), inset -2px -2px 6px rgba(255, 255, 255, 0.07) !important'],
     spotlight: [bgSel(`radial-gradient(120% 160% at 0% 50%, ${pm(32)}, transparent 62%), ${card}`), ...bc(pm(40))],
-    underline: [bgSel(`linear-gradient(90deg, var(--gradient-start-power-on), var(--gradient-end-power-on)) left 0 bottom ${fw}px / 100% 2px no-repeat, ${tint(8)}`), ...bc(pm(25))]
+    // Залит акцентом целиком. Цвета содержимого - в selInner
+    solid: [`background: ${cardGrain}var(--primary)${edgeBox(s)} !important`, 'color: var(--primary-foreground) !important', ...bc('var(--primary)')],
+    // Метка у левого края и слабый свет от неё
+    bar: [bgSel(`linear-gradient(var(--primary), var(--primary)) left center / 3px 54% no-repeat, linear-gradient(90deg, ${pm(20)}, transparent 58%), ${card}`), ...bc(cm('var(--stroke)', 90))],
+    // Чёткая рамка и второе кольцо вокруг неё, как у поля в фокусе
+    halo: [bgSel(tint(7)), ...bc('var(--primary)'), `box-shadow: 0 0 0 3px ${pm(24)} !important`],
+    // Без цвета: карточка просто светлее соседних
+    neutral: [bgSel(`color-mix(in srgb, var(--foreground) 13%, ${card})`), ...bc(cm('var(--foreground)', 42))]
   } satisfies Record<Exclude<SelectedStyle, 'app'>, Decl[]>)[v] ?? [];
+  // Содержимое карточки, залитой акцентом: текст, задержка и полоски - цветом текста на акценте
+  const selInner = (v: SelectedStyle, at: string) => v !== 'solid' ? '' : rule(`${at} > *`, ['--foreground: var(--primary-foreground)', '--card-foreground: var(--primary-foreground)', '--muted-foreground: color-mix(in srgb, var(--primary-foreground) 74%, transparent)',
+    '--primary: var(--primary-foreground)', '--success: var(--primary-foreground)', '--warning: var(--primary-foreground)', '--destructive: var(--primary-foreground)', '--stroke: color-mix(in srgb, var(--primary-foreground) 30%, transparent)', 'color: var(--primary-foreground)']);
   // Свой цвет выбранного сервера - и у стиля клиента: его классы (bg-primary/10, border-primary/30)
   // берут акцент из той же переменной
-  out += rule(sel, accentVars(pickColor(s.selectedColor, s.selectedCustom)));
-  if (s.selected !== 'app') out += rule(sel, [...baseSel, ...selDecls(s.selected, fw), fw > 0 && `--kt-frame: ${fw}px`]);
+  out += rule(sel, accentVars(pickColor(s.selectedColor, s.selectedCustom), s.selected === 'solid'));
+  if (s.selected !== 'app') out += rule(sel, [...baseSel, ...selDecls(s.selected), fw > 0 && `--kt-frame: ${fw}px`]) + selInner(s.selected, sel);
   // И у стиля клиента: его рамка (1px) оставалась при рамке карточек 0 - выбранный был выше соседей, и
   // ряд прыгал при каждом щелчке. Цвет рамки клиента (border-primary/30) тогда - контуром
   if (s.selected === 'app' && s.custom) out += rule(sel, [`border-width: ${bw}px !important`, ...(selOutline ? bc(pm(30)) : [])]);
@@ -1234,7 +918,6 @@ function surfaceRules(cfg: ThemeConfig): string {
   if (sh2 === 'lift') out += rule(sel, LIFT_BASE) + rule(selHov, LIFT) + lit(selHov, 'brightness(1.05)');
   if (sh2 === 'glow') out += glowHov(selHov);
   if (sh2 === 'scale') out += rule(selHov, ['transform: scale(1.025)']);
-  if (sh2 === 'shift') out += rule(selHov, s.selected === 'brutal' ? ['outline-color: var(--primary)'] : bc('var(--primary)')) + lit(selHov, 'brightness(1.06)');
 
   // Фон карточки при наведении. Градиент заливки нельзя плавно сменить на цвет: картинка фона
   // меняется скачком, а цвет под ней только начинает проявляться, и карточка на миг становится почти
@@ -1271,9 +954,9 @@ function surfaceRules(cfg: ThemeConfig): string {
   // Свой цвет профилей - акцентом внутри карточек. Стиль клиента берёт цвета текущего из своих
   // переменных (они посчитаны от акцента палитры) - пересчитываем их от выбранного
   const pc = pickColor(s.profileColor, s.profileCustom);
-  if (pc) out += rule(PCARD, [...accentVars(pc), '--profile-active: color-mix(in srgb, var(--primary) 14%, transparent)',
+  if (pc) out += rule(PCARD, [...accentVars(pc, ps === 'solid'), '--profile-active: color-mix(in srgb, var(--primary) 14%, transparent)',
     '--stroke-profile-active: color-mix(in srgb, var(--primary) 55%, var(--card))']);
-  if (ps !== 'app') out += rule(PSEL, [...baseSel, ...selDecls(ps, frameOf(ps), 9)]);
+  if (ps !== 'app') out += rule(PSEL, [...baseSel, ...selDecls(ps)]) + selInner(ps, PSEL);
   // Подъём - как у серверов, через top, но к своему нижнему отступу карточки (pb-2) прибавляем 2px
   const PLIFT = ['top: -2px', 'padding-bottom: calc(var(--spacing) * 2 + 2px)', 'margin-bottom: -2px'];
   if (psh === 'lift' || ph === 'lift') out += rule(`:where(${PCARD})`, ['top: 0']);
@@ -1282,7 +965,6 @@ function surfaceRules(cfg: ThemeConfig): string {
   if (psh === 'lift') out += rule(pSelHov, PLIFT) + lit(pSelHov, 'brightness(1.05)');
   if (psh === 'glow') out += glowHov(pSelHov);
   if (psh === 'scale') out += rule(pSelHov, ['transform: scale(1.02)']);
-  if (psh === 'shift') out += rule(pSelHov, ps === 'brutal' ? ['outline-color: var(--primary)'] : bc('var(--primary)')) + lit(pSelHov, 'brightness(1.06)');
   // Остальные профили. «Подсветка» - как в клиенте (hover:bg-accent/60): их фон задан цветом
   // --profile-inactive без !important, и подсветка клиента работает сама
   const pHov = `${PCARD}:not([aria-selected="true"]):hover`;
@@ -1345,10 +1027,7 @@ function surfaceRules(cfg: ThemeConfig): string {
   const ICON = `${GROUP} .size-9.rounded-md`;
   const PLATE: Record<Exclude<IconPlate, 'app'>, Decl[]> = {
     soft: [`background: ${cm('var(--foreground)', 8)} !important`, `box-shadow: inset 0 0 0 1px ${cm('var(--stroke)', 70)}`],
-    solid: ['background: var(--secondary) !important', 'box-shadow: inset 0 0 0 1px var(--stroke)'],
     tint: [`background: ${cm('var(--primary)', 14)} !important`, `box-shadow: inset 0 0 0 1px ${cm('var(--primary)', 35)}`],
-    power: ['background: linear-gradient(135deg, var(--gradient-start-power-on), var(--gradient-end-power-on)) !important',
-      'box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 2px 8px color-mix(in srgb, var(--gradient-end-power-on) 35%, transparent)'],
     glass: ['background: linear-gradient(160deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.05)) !important',
       'box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 4px 12px rgba(0, 0, 0, 0.18)'],
     // Светлая "плитка приложения": тёмные и цветные логотипы провайдеров рисуют под светлый фон
@@ -1358,48 +1037,99 @@ function surfaceRules(cfg: ThemeConfig): string {
   if (s.iconShape !== 'app') out += rule(ICON, [`border-radius: ${{ squircle: '32%', circle: '50%', square: '0' }[s.iconShape]} !important`]);
   if (s.iconHover) {
     out += rule(ICON, ['transition: transform var(--kt-dur) var(--kt-ease-out)']);
-    out += rule(`${GROUP}:hover .size-9.rounded-md`, ['transform: scale(1.1) rotate(-6deg)']);
+    out += rule(`${GROUP}:hover .size-9.rounded-md`, ['transform: scale(1.08)']);
   }
 
-  // Кнопки
-  const btn = `${P} [data-slot="button"][data-variant="default"]`;
-  // Свой цвет основных кнопок: заливка клиента (bg-primary) и все стили кнопок берут его вместо акцента
-  out += rule(btn, accentVars(pickColor(s.buttonsColor, s.buttonsCustom), true));
-  if (s.buttons === 'glossy') out += rule(btn, ['background: linear-gradient(180deg, color-mix(in oklab, var(--primary) 80%, white), var(--primary)) !important', `box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 1px 2px rgba(0, 0, 0, 0.2), 0 4px 12px ${cm('var(--primary)', 28)} !important`]);
-  if (s.buttons === 'power') out += rule(btn, ['background: linear-gradient(135deg, var(--gradient-start-power-on), var(--gradient-end-power-on)) !important', 'color: var(--kt-on-power) !important', 'border: 0 !important']);
-  if (s.buttons === 'glow') {
-    out += rule(btn, [`box-shadow: 0 0 0 1px ${cm('var(--primary)', 40)}, 0 6px 20px ${cm('var(--primary)', 45)} !important`]);
-    out += rule(`${btn}:hover`, [`box-shadow: 0 0 0 1px ${cm('var(--primary)', 60)}, 0 8px 28px ${cm('var(--primary)', 60)} !important`]);
+  out += buttonRules(s);
+  if (s.hover === 'lift') out += rule(`${P} [data-slot="button"]:not([data-variant="ghost"]):not([data-variant="link"]):hover`, ['transform: translateY(-1px)']);
+  return out;
+}
+
+/** Кнопка с рамкой или серая: настройки, подключения, правила, окна. Красные («Сбросить») и круглая «+» у профилей - свои */
+const PLAIN_BTN = `[data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"]):not(.w-20, [class*="text-destructive"])`;
+const IN_DIALOG = ':is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"])';
+
+/**
+ * Кнопки клиента. Залитые (default) берут выбранный стиль всегда. Кнопки с рамкой - по «Кнопкам в настройках»: тот же
+ * стиль, спокойный его вариант или вид клиента. В окнах они всегда спокойные: рядом стоит залитая, и её должно быть видно
+ */
+function buttonRules(s: ThemeConfig['surfaces']): string {
+  const st = s.buttons;
+  let out = '';
+  const main = `${P} [data-slot="button"][data-variant="default"]`;
+  const plain = st === 'app' ? 'app' : s.buttonsPlain;
+  const btn = [main, plain === 'same' && `${P} ${PLAIN_BTN}:not(${IN_DIALOG} *)`].filter((x): x is string => !!x);
+  const hovOf = (sel: string[]) => sel.map((x) => `${x}:hover:not(:disabled)`);
+  const btnHov = hovOf(btn);
+  const quiet = plain === 'app' ? [] : [plain === 'same' ? `${P} ${IN_DIALOG} ${PLAIN_BTN}` : `${P} ${PLAIN_BTN}`];
+
+  // Свой цвет кнопок: заливка клиента (bg-primary) и все стили берут его вместо акцента
+  const own = pickColor(s.buttonsColor, s.buttonsCustom);
+  out += rule([...btn, ...quiet], accentVars(own, true));
+  const look = (decls: Decl[], hover: Decl[]) => { out += rule(btn, decls) + rule(btnHov, hover); };
+  /** Спокойный вариант: слабая заливка и тонкая рамка своим цветом, текст - цвета темы */
+  const calm = (c: string, fill: number, edge: number) => {
+    if (!quiet.length) return;
+    out += rule(quiet, [`background: ${cm(c, fill)} !important`, `border-color: ${cm(c, edge)} !important`, 'color: var(--foreground) !important']);
+    out += rule(hovOf(quiet), [`background: ${cm(c, fill + 8)} !important`]);
+  };
+
+  // Фон кнопок задан с !important, и подсветка клиента (hover:bg-primary/90) не срабатывает - у каждого стиля своя
+  if (st === 'solid' || st === 'pill') {
+    if (plain === 'same') look(['background: var(--primary) !important', 'color: var(--primary-foreground) !important', 'border: 0 !important'], [`background: ${cm('var(--primary)', 88, 'var(--background)')} !important`]);
+    if (st === 'solid') calm('var(--foreground)', 7, 14);
   }
-  if (s.buttons === 'outline') out += rule(btn, ['background: transparent !important', 'color: var(--primary) !important', 'box-shadow: inset 0 0 0 1.5px var(--primary) !important']);
-  // Фон этих кнопок задан с !important, и подсветка клиента (hover:bg-primary/90) не срабатывает - даём свою
-  const btnHov = `${btn}:hover:not(:disabled)`;
-  if (s.buttons === 'glossy' || s.buttons === 'power') out += rule(btnHov, ['filter: brightness(1.12) saturate(1.08)']);
-  if (s.buttons === 'outline') out += rule(btnHov, [`background: ${cm('var(--primary)', 12)} !important`]);
-  if (s.buttons === 'pill') out += rule(`${P} [data-slot="button"]:not([data-size^="icon"])`, ['border-radius: 999px !important']);
+  if (st === 'soft') {
+    look([`background: ${cm('var(--primary)', 15)} !important`, 'color: var(--primary) !important', 'border: 0 !important', 'box-shadow: none !important'], [`background: ${cm('var(--primary)', 24)} !important`]);
+    calm('var(--foreground)', 8, 0);
+  }
+  if (st === 'power') {
+    look(['background: linear-gradient(135deg, var(--gradient-start-power-on), var(--gradient-end-power-on)) !important', 'color: var(--kt-on-power) !important', 'border: 0 !important'], ['filter: brightness(1.12) saturate(1.08)']);
+    calm('var(--gradient-start-power-on)', 10, 32);
+  }
+  if (st === 'outline') {
+    look(['background: transparent !important', 'color: var(--primary) !important', 'border: 0 !important', 'box-shadow: inset 0 0 0 1.5px var(--primary) !important'], [`background: ${cm('var(--primary)', 12)} !important`]);
+    calm('var(--foreground)', 0, 26);
+  }
+  // Матовые: без акцента, светлее поля под ними, с бликом по верхней кромке
+  if (st === 'glass') {
+    look([`background: ${cm('var(--foreground)', 11)} !important`, 'color: var(--foreground) !important', 'border: 0 !important', `box-shadow: inset 0 0 0 1px ${cm('var(--foreground)', 13)}, inset 0 1px 0 rgba(255, 255, 255, 0.16) !important`],
+      [`background: ${cm('var(--foreground)', 18)} !important`]);
+    calm('var(--foreground)', 4, 10);
+  }
+  if (st === 'glow') {
+    look(['background: var(--primary) !important', 'color: var(--primary-foreground) !important', 'border: 0 !important', `box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 6px 20px -5px ${cm('var(--primary)', 70)} !important`],
+      [`box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 8px 26px -4px ${cm('var(--primary)', 90)} !important`]);
+    calm('var(--primary)', 10, 40);
+  }
+  // Градиент только по рамке: заливка лежит до внутреннего края рамки, градиент - под ней до внешнего
+  if (st === 'ring') {
+    const ringBtn = (face: string) => [`background: linear-gradient(${face}, ${face}) padding-box, linear-gradient(120deg, var(--gradient-start-power-on), var(--primary), var(--gradient-end-power-on)) border-box !important`];
+    look([...ringBtn('var(--card)'), 'color: var(--foreground) !important', 'border: 1.5px solid transparent !important', 'box-shadow: none !important'], ringBtn('color-mix(in srgb, var(--primary) 14%, var(--card))'));
+    calm('var(--foreground)', 4, 18);
+  }
+  if (st === 'invert') {
+    look([`background: ${own ?? 'var(--foreground)'} !important`, `color: ${own ? onColor(own) : 'var(--background)'} !important`, 'border: 0 !important', 'box-shadow: none !important'],
+      [`background: color-mix(in srgb, ${own ?? 'var(--foreground)'} 88%, var(--background)) !important`]);
+    calm(own ?? 'var(--foreground)', 0, 45);
+  }
+  if (st === 'pill') out += rule(`${P} [data-slot="button"]:not([data-size^="icon"])`, ['border-radius: 999px !important']);
   // Жидкое стекло: полупрозрачная заливка акцентом, блики сверху и снизу, фон под кнопкой преломляется.
   // Скругление - у всех кнопок с текстом, как у «Капсул», иначе соседние кнопки окна были бы разными.
   // Почти прозрачной кнопке - цвет текста темы: сквозь неё виден фон карточки, а не акцент
-  if (s.buttons === 'liquid') {
-    const glassBtn = (k: number) => `linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.04) 55%), ${cm('var(--primary)', k)} !important`;
-    out += rule(btn, [`background: ${glassBtn(s.buttonsOpacity)}`, 'border: 0 !important', 'backdrop-filter: blur(3px) saturate(180%) var(--kt-liquid-sm) !important',
-      s.buttonsOpacity < 45 && 'color: var(--foreground) !important',
-      `box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px ${cm('var(--primary)', 60)}, 0 4px 14px ${cm('var(--primary)', 25)} !important`]);
-    out += rule(btnHov, [`background: ${glassBtn(Math.min(100, s.buttonsOpacity + 12))}`]);
+  if (st === 'liquid') {
+    const glassBtn = (k: number, c = 'var(--primary)') => `linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.04) 55%), ${cm(c, k)} !important`;
+    const edge = (c: string) => `inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px ${c}`;
+    const lens = 'backdrop-filter: blur(3px) saturate(180%) var(--kt-liquid-sm) !important';
+    look([`background: ${glassBtn(s.buttonsOpacity)}`, 'border: 0 !important', lens,
+      s.buttonsOpacity < 45 ? 'color: var(--foreground) !important' : plain === 'same' && 'color: var(--primary-foreground) !important',
+      `box-shadow: ${edge(cm('var(--primary)', 60))}, 0 4px 14px ${cm('var(--primary)', 25)} !important`], [`background: ${glassBtn(Math.min(100, s.buttonsOpacity + 12))}`]);
+    if (quiet.length) {
+      out += rule(quiet, [`background: ${glassBtn(8, 'var(--foreground)')}`, 'border: 0 !important', lens, 'color: var(--foreground) !important', `box-shadow: ${edge(cm('var(--foreground)', 16))} !important`]);
+      out += rule(hovOf(quiet), [`background: ${glassBtn(16, 'var(--foreground)')}`]);
+    }
     out += rule(`${P} [data-slot="button"]:not([data-size^="icon"])`, [`border-radius: ${s.buttonsRadius}px !important`]);
   }
-  // Объёмная клавиша: снизу торец, при нажатии кнопка опускается на него
-  if (s.buttons === 'pushable') {
-    out += rule(btn, ['box-shadow: 0 4px 0 color-mix(in oklab, var(--primary) 55%, black) !important', 'translate: 0 -2px', 'transition: translate 0.12s ease, box-shadow 0.12s ease !important']);
-    out += rule(`${btn}:active:not(:disabled)`, ['box-shadow: 0 0 0 color-mix(in oklab, var(--primary) 55%, black) !important', 'translate: 0 2px']);
-  }
-  // Необрутализм: рамка и жёсткая тень цвета текста
-  if (s.buttons === 'brutal') {
-    out += rule(btn, ['border: 2px solid var(--foreground) !important', 'box-shadow: 3px 3px 0 var(--foreground) !important', 'transition: translate 0.12s ease, box-shadow 0.12s ease !important']);
-    out += rule(`${btn}:hover:not(:disabled)`, ['translate: -1px -1px', 'box-shadow: 4px 4px 0 var(--foreground) !important']);
-    out += rule(`${btn}:active:not(:disabled)`, ['translate: 2px 2px', 'box-shadow: 1px 1px 0 var(--foreground) !important']);
-  }
-  if (s.hover === 'lift') out += rule(`${P} [data-slot="button"]:not([data-variant="ghost"]):not([data-variant="link"]):hover`, ['transform: translateY(-1px)']);
   return out;
 }
 
@@ -1421,38 +1151,33 @@ function flagRules(cfg: ThemeConfig): string {
   // нет своих отступов), но «Подъём» вытягивает карточку на 2px вниз, и флаг на середине или на
   // доле высоты поднимался лишь на 1px, а при дробном масштабе экрана - и вовсе стоял на месте
   out += rule(`${card}:has(${FLAG}) > [data-slot="card-content"]`, ['position: relative']);
-  if (f.hideInline && (f.style === 'corner' || f.style === 'watermark')) out += hideInline;
+  // «В край» стоит вместо маленького флага, «Отсвету» он не мешает: по размытым цветам страну не узнать
+  if (f.style === 'edge' || (f.style === 'aura' && f.hideInline)) out += hideInline;
   const side = f.side === 'left' ? 'left' : 'right';
   const after = `${card} ${FLAG}::after`;
-  // Размытие есть только у флага в углу и водяного знака. У значка и круглого его нет, даже если
-  // ползунок остался выставленным от другого стиля - иначе флаг размывался у выбранного и при наведении
-  const blurs = f.style === 'corner' || f.style === 'watermark';
-  const filterOf = (blur: boolean, gray: boolean, dim = true) => [blur && blurs && f.blur ? `blur(${f.blur}px)` : '',gray && f.grayscale ? 'grayscale(1)' : '', dim && f.dim ? `brightness(${100 - f.dim}%)` : ''].filter(Boolean).join(' ');
+  const filterOf = (gray: boolean, dim = true) => [f.style === 'aura' && f.blur ? `blur(${f.blur}px)` : '', gray && f.grayscale ? 'grayscale(1)' : '', dim && f.dim ? `brightness(${100 - f.dim}%)` : ''].filter(Boolean).join(' ');
   // У значка тень входит в filter, поэтому любая замена filter должна её сохранять
   const SHADOW = 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25))';
   const withShadow = (flt: string) => (f.style === 'badge' ? [SHADOW, flt].filter(Boolean).join(' ') : flt || 'none');
   const fade = 'transition: opacity var(--kt-dur) var(--kt-ease-fade), filter var(--kt-dur) var(--kt-ease-fade), box-shadow var(--kt-dur) var(--kt-ease-fade)';
 
-  if (f.style === 'corner' || f.style === 'watermark') {
-    const water = f.style === 'watermark';
-    const filter = filterOf(true, true);
+  // Флаг во всю высоту у края карточки, к тексту растворяется. «В край» - чёткий, текст или пинг отодвинут от него;
+  // «Отсвет» - те же цвета, размытые в пятно света, лежит под текстом. Рисунок флага - 36×26 в поле 36×36 шрифта
+  if (f.style === 'edge' || f.style === 'aura') {
+    const edge = f.style === 'edge';
+    const w = Math.round(f.size), to = side === 'right' ? 'left' : 'right';
+    const mask = `linear-gradient(to ${to}, #000 ${edge ? 18 : 30}%, rgba(0, 0, 0, 0.72) 45%, rgba(0, 0, 0, 0.24) 74%, transparent)`;
+    if (edge) out += rule(`${card}:has(${FLAG}) [data-slot="card-content"]`, [`padding-${side}: ${Math.round(w * 0.86)}px !important`]);
     out += rule(after, [
-      'content: attr(title)', 'text-indent: 0', 'position: absolute',
-      `${side}: ${px(f.x)}`, `top: ${water ? '50%' : pct(f.y)}`,
-      'z-index: -1', 'display: block', 'width: 1.4em', 'overflow: hidden', 'white-space: nowrap',
-      `font-size: ${px(f.size)}`, 'line-height: 1',
-      `transform: translateY(${water ? '-50%' : '-45%'}) rotate(${f.rotate}deg)`,
-      `opacity: ${f.opacity / 100}`, 'pointer-events: none',
-      filter && `filter: ${filter}`,
-      f.fade && `-webkit-mask-image: linear-gradient(to ${side === 'right' ? 'left' : 'right'}, #000 35%, transparent)`,
-      f.fade && `mask-image: linear-gradient(to ${side === 'right' ? 'left' : 'right'}, #000 35%, transparent)`,
-      'transition: opacity var(--kt-dur) var(--kt-ease-fade), filter var(--kt-dur) var(--kt-ease-fade), transform var(--kt-dur-slow) var(--kt-ease)'
+      'content: attr(title)', 'text-indent: 0', 'position: absolute', `${side}: ${edge ? -5 : -12}px`, 'top: 50%', 'transform: translateY(-50%)', 'z-index: -1', 'display: block',
+      `width: ${w}px`, 'overflow: hidden', 'white-space: nowrap', `font-size: ${Math.round(w / 1.17)}px`, 'line-height: 1', 'pointer-events: none',
+      `opacity: ${f.opacity / 100}`, `filter: ${filterOf(true) || 'none'}`, `-webkit-mask-image: ${mask}`, `mask-image: ${mask}`, fade
     ]);
   }
   if (f.style === 'badge' || f.style === 'round') {
     const round = f.style === 'round';
     const box = Math.round(f.size);
-    const filter = filterOf(false, true);
+    const filter = filterOf(true);
     out += rule(`${card}:has(${FLAG}) [data-slot="card-content"]`, [`padding-${side}: ${box + 22}px !important`]);
     out += rule(after, round ? [
       'content: attr(title)', 'position: absolute', `${side}: 12px`, 'top: 50%', 'transform: translateY(-50%)',
@@ -1468,15 +1193,15 @@ function flagRules(cfg: ThemeConfig): string {
     ]);
     out += hideInline;
   }
-  if (f.grayscale) out += rule(`${card}:hover ${FLAG}::after`, [`filter: ${withShadow(filterOf(true, false))}`]);
+  if (f.grayscale) out += rule(`${card}:hover ${FLAG}::after`, [`filter: ${withShadow(filterOf(false))}`]);
 
-  // У выбранного сервера: ярче (без затемнения), без размытия, в цвете.
+  // У выбранного сервера: ярче (без затемнения) и в цвете.
   // Правило идёт после наведения, чтобы при наведении на выбранный сервер затемнение не возвращалось.
   const boost = f.selectedBoost;
   const baseOpacity = (f.style === 'badge' || f.style === 'round' ? Math.max(f.opacity, 60) : f.opacity) / 100;
-  const selFilter = [filterOf(!f.selectedNoBlur, false, !boost), boost && 'brightness(1.08) saturate(1.2)'].filter(Boolean).join(' ');
+  const selFilter = [filterOf(false, !boost), boost && 'brightness(1.08) saturate(1.2)'].filter(Boolean).join(' ');
   const selDecls: Decl[] = [boost && `opacity: ${Math.min(1, Math.round((baseOpacity + 0.25) * 100) / 100)}`];
-  if (boost || f.selectedNoBlur || f.grayscale) {
+  if (boost || f.grayscale) {
     selDecls.push(`filter: ${f.style === 'badge' && boost ? `${SHADOW} drop-shadow(0 0 5px ${cm('var(--primary)', 60)}) ${selFilter}` : withShadow(selFilter)}`);
   }
   if (boost && f.style === 'round') selDecls.push(`box-shadow: 0 0 0 1.5px var(--primary), 0 2px 8px ${cm('var(--primary)', 35)}`);
@@ -1539,18 +1264,16 @@ function motionRules(cfg: ThemeConfig): string {
     if (m.entrance !== 'none') out += rule(`${P} .content::after`, [...REDRAW_LAYER, `animation: kt-redraw-in calc(var(--kt-dur-slow) + ${11 * m.stagger + 200}ms) linear`]);
     if (rowsFixed(cfg)) out += rule(`${P} .animate-proxy-row-enter[class~="-mt-5"]::after`, [...REDRAW_LAYER, 'animation: kt-redraw-in calc(var(--kt-dur-slow) + 500ms) linear']);
   }
-  // Свои анимации выбранного сервера (блик или сияние фона, «дыхание» рамки) - одним списком, и в нём
-  // же появление карточки: правило с одним animation вытесняет все остальные. Раньше появление
-  // (оно специфичнее) гасило блик, а «дыхание» - блик и сияние
-  const own = selectedAnims(cfg);
+  // Сияние выбранного сервера - одним списком с появлением карточки: правило с одним animation вытесняет остальные
+  const own = selectedAnims(cfg.surfaces.selected);
   if (own.length) {
     out += rule(SELECTED, [`animation: ${own.join(', ')}`]);
     const enter = 'var(--kt-dur-slow) var(--kt-ease-out) backwards';
     if (m.entrance !== 'none') out += rule(`${P} .content div[data-slot="card"].cursor-pointer[class*="border-primary/"]`, [`animation: ${own.join(', ')}, kt-in-${m.entrance} ${enter}`]);
     else if (rowsFixed(cfg)) out += rule(`${P} .animate-proxy-row-enter > div > ${PROXY_SEL}[class*="border-primary/"]`, [`animation: ${own.join(', ')}, kt-row-in ${enter}`, 'animation-delay: inherit !important']);
   }
-  // То же у текущего профиля: блик или сияние - вместе с появлением карточки
-  const ownProfile = selectedAnims(cfg, cfg.surfaces.profileSelected, false);
+  // То же у текущего профиля
+  const ownProfile = selectedAnims(cfg.surfaces.profileSelected);
   if (ownProfile.length) {
     out += rule(`${P} ${PROFILE}[aria-selected="true"]`, [`animation: ${ownProfile.join(', ')}`]);
     if (m.entrance !== 'none') out += rule(`${P} .content ${PROFILE}[aria-selected="true"]`, [`animation: ${ownProfile.join(', ')}, kt-in-${m.entrance} var(--kt-dur-slow) var(--kt-ease-out) backwards`]);
@@ -1558,12 +1281,18 @@ function motionRules(cfg: ThemeConfig): string {
   if (m.press) {
     out += rule(`${P} :is(${PROXY_SEL}, [data-slot="button"], ${PROFILE}, [data-slot="sidebar-menu-button"]):active:not(:disabled):not(:has(button:active))`, [`transform: scale(${m.pressScale / 100}) !important`, 'transition-duration: 90ms !important']);
   }
-  // Список (select.tsx) закрывается по animationend своей анимации исчезновения, пока у него data-closing:
-  // её не перебиваем, иначе список так и висит на экране
-  if (m.popups === 'spring' || m.popups === 'fade') {
-    const kf = m.popups === 'spring' ? 'kt-pop-spring' : 'kt-pop-fade';
-    out += rule(`${P} :is(${POPUPS}, [data-slot="tooltip-content"])[data-state="open"]:not([data-closing])`, [`animation: ${kf} var(--kt-dur-slow) ${m.popups === 'spring' ? 'var(--kt-spring)' : 'var(--kt-ease-out)'} !important`]);
+  // Список (select.tsx) до 1.7.5 закрывался по animationend своей анимации исчезновения, пока у него data-closing:
+  // её не перебиваем, иначе список так и висит на экране. С 1.7.5 - как меню: data-state="closed", и Radix убирает
+  // его по концу анимации, а без анимации - сразу
+  if (m.popups === 'spring' || m.popups === 'fade' || m.popups === 'goo') {
+    const kf = m.popups === 'fade' ? 'kt-pop-fade' : 'kt-pop-spring';
+    // «Капля»: выпадающие списки и меню - своей анимацией (gooRules), остальные окна и меню - пружиной
+    const pops = m.popups === 'goo'
+      ? `${POPUPS.replace(', [data-slot="dropdown-menu-content"]', '').replace(', [data-slot="select-content"]', '')}, :is([data-slot="select-content"], [data-slot="dropdown-menu-content"]):not([data-side])`
+      : POPUPS;
+    out += rule(`${P} :is(${pops}, [data-slot="tooltip-content"])[data-state="open"]:not([data-closing])`, [`animation: ${kf} var(--kt-dur-slow) ${m.popups === 'fade' ? 'var(--kt-ease-out)' : 'var(--kt-spring)'} !important`]);
     out += rule(`${P} [data-slot="dialog-overlay"][data-state="open"]`, ['animation: kt-pop-fade var(--kt-dur) var(--kt-ease-out) !important']);
+    if (m.popups === 'goo') out += gooRules(P);
   }
   if (m.popups === 'none') {
     out += rule(`${P} :is(${POPUPS}, [data-slot="dialog-overlay"], [data-slot="tooltip-content"]):not([data-closing])`, ['animation: none !important']);
@@ -1583,17 +1312,14 @@ function baseKeyframes(cfg: ThemeConfig): Record<string, string> {
   const kf: Record<string, string> = {};
   const KF: Record<string, string> = {
     'bg-pan': bgSwing((k) => `background-position: ${r4(100 * k)}% ${r4(30 + 40 * k)}%;`),
-    'bg-hue': 'to { filter: hue-rotate(360deg); }',
-    'bg-breathe': bgSwing((k) => `transform: scale(${r4(1 + 0.12 * k)}); opacity: ${r4(0.85 + 0.15 * k)};`),
-    'bg-spin': 'to { transform: rotate(360deg); }',
     'bg-flow': 'to { --kt-flow: 360deg; }',
     // Появление: размах задаёт --kt-fresh (1 - обычное, 0 - карточка сразу на месте, см. motionRules)
     'in-fade': 'from { opacity: calc(1 - var(--kt-fresh, 1)); }',
     'in-rise': 'from { opacity: calc(1 - var(--kt-fresh, 1)); transform: translateY(calc(10px * var(--kt-fresh, 1))); }',
     'in-scale': 'from { opacity: calc(1 - var(--kt-fresh, 1)); transform: scale(calc(1 - 0.05 * var(--kt-fresh, 1))); }',
+    'in-slide': 'from { opacity: calc(1 - var(--kt-fresh, 1)); transform: translateX(calc(-16px * var(--kt-fresh, 1))); }',
+    'in-pop': '0% { opacity: calc(1 - var(--kt-fresh, 1)); transform: scale(calc(1 - 0.1 * var(--kt-fresh, 1))); } 60% { opacity: 1; transform: scale(calc(1 + 0.018 * var(--kt-fresh, 1))); }',
     'in-blur': 'from { opacity: calc(1 - var(--kt-fresh, 1)); filter: blur(calc(8px * var(--kt-fresh, 1))); }',
-    'in-slide': 'from { opacity: calc(1 - var(--kt-fresh, 1)); transform: translateX(calc(-14px * var(--kt-fresh, 1))); }',
-    'in-flip': 'from { opacity: calc(1 - var(--kt-fresh, 1)); transform: perspective(600px) rotateX(calc(-18deg * var(--kt-fresh, 1))) translateY(calc(6px * var(--kt-fresh, 1))); }',
     'pop-spring': 'from { opacity: 0; scale: 0.9; }',
     'pop-fade': 'from { opacity: 0; }'
   };
@@ -1607,8 +1333,9 @@ function baseKeyframes(cfg: ThemeConfig): Record<string, string> {
     if (KF[`in-${cfg.motion.entrance}`]) kf[`in-${cfg.motion.entrance}`] = fill(KF[`in-${cfg.motion.entrance}`]);
     kf.fresh = 'from { --kt-fresh: 1; } to { --kt-fresh: 0; }';
   }
-  if (cfg.motion.popups === 'spring') kf['pop-spring'] = KF['pop-spring'];
-  if (cfg.motion.popups === 'spring' || cfg.motion.popups === 'fade') kf['pop-fade'] = KF['pop-fade'];
+  if (cfg.motion.popups === 'spring' || cfg.motion.popups === 'goo') kf['pop-spring'] = KF['pop-spring'];
+  if (cfg.motion.popups === 'spring' || cfg.motion.popups === 'fade' || cfg.motion.popups === 'goo') kf['pop-fade'] = KF['pop-fade'];
+  if (cfg.motion.popups === 'goo') Object.assign(kf, gooKeyframes());
   // Раскрытие группы: подложка строки проявляется, серверы без своего появления выезжают сами (см. surfaceRules)
   if (rowsFixed(cfg)) {
     kf['row-bg'] = 'from { --kt-row-k: 0; }';
@@ -1616,9 +1343,8 @@ function baseKeyframes(cfg: ThemeConfig): Record<string, string> {
   }
   // Слой перерисовки на время появления: прозрачность меняется каждый кадр, вне анимации слой скрыт
   if (glassRedraw(cfg) && (cfg.motion.entrance !== 'none' || rowsFixed(cfg))) kf['redraw-in'] = 'from { visibility: visible; opacity: 0.002; } to { visibility: visible; opacity: 0.004; }';
-  // Выбранный сервер: блик проезжает слева направо, сияние переливается туда-обратно
+  // Выбранный сервер: сияние переливается туда-обратно
   const sel = [cfg.surfaces.selected, cfg.surfaces.profileSelected];
-  if (sel.includes('shine')) kf['sel-shine'] = '0%, 20% { background-position: 130% 0; } 80%, 100% { background-position: -30% 0; }';
   if (sel.includes('aurora')) kf['sel-aurora'] = 'from { background-position: 0% 50%; } to { background-position: 100% 50%; }';
   // Переключение профиля: карточка мерцает или по ней проезжает полоса света
   if (cfg.surfaces.profileSwitch === 'pulse') kf['prof-pulse'] = 'from { opacity: 1; } to { opacity: 0.45; }';
@@ -1772,9 +1498,7 @@ function extrasRules(cfg: ThemeConfig): string {
   }
 
   const title = `${P} .title`;
-  if (e.title === 'gradient') out += rule(title, ['background: linear-gradient(90deg, var(--foreground), var(--primary) 70%, var(--gradient-start-power-on))', '-webkit-background-clip: text', 'background-clip: text', 'color: transparent !important', 'font-weight: 700']);
   if (e.title === 'accent') out += rule(title, ['color: var(--primary) !important', 'font-weight: 650']);
-  if (e.title === 'outline') out += rule(title, ['color: transparent !important', '-webkit-text-stroke: 1px var(--foreground)', 'font-weight: 800', 'letter-spacing: 0.02em']);
 
   if (e.statusColor) {
     // Надпись состояния - соседний блок перед кнопкой подключения
@@ -1848,9 +1572,9 @@ export function generateCSS(cfg: ThemeConfig, opts: GenerateOptions = {}): strin
   const settings = rule(P, [
     Math.abs(cfg.surfaces.radius - 0.625) > 0.001 && `--radius: ${cfg.surfaces.radius}rem !important`,
     `--kt-ease: ${EASE[easing]}`,
-    `--kt-ease-out: ${easing === 'linear' ? 'linear' : EASE[easing === 'spring' ? 'smooth' : easing]}`,
-    // Для цвета, прозрачности и теней: пружина и отскок заходят за 1, на цвете это вспышка
-    `--kt-ease-fade: ${easing === 'linear' ? 'linear' : EASE[easing === 'spring' || easing === 'bounce' ? 'smooth' : easing]}`,
+    `--kt-ease-out: ${EASE[easing === 'spring' ? 'smooth' : easing]}`,
+    // Для цвета, прозрачности и теней: пружина заходит за 1, на цвете это вспышка
+    `--kt-ease-fade: ${EASE[easing === 'spring' ? 'smooth' : easing]}`,
     `--kt-spring: ${EASE.spring}`,
     `--kt-dur-fast: ${Math.round(140 * m.speed)}ms`,
     `--kt-dur: ${Math.round(220 * m.speed)}ms`,
@@ -1867,7 +1591,7 @@ export function generateCSS(cfg: ThemeConfig, opts: GenerateOptions = {}): strin
     // в середине, в 32px от края круга: полоса берёт свет глубже
     onCard && `--kt-liquid-on: ${contentRimUri(su, cardRadius(su))}`,
     onCard && `--kt-liquid-on-lg: ${contentRimUri(su, su.radius * 16)}`,
-    onCard && powerGlassy(cfg.power) && `--kt-liquid-on-pw: ${contentRimUri(su, powerRadius(cfg.power), 34)}`,
+    onCard && powerGlassy(cfg.power) && `--kt-liquid-on-pw: ${contentRimUri(su, powerRadius(cfg.power) - cfg.power.ringWidth, 34)}`,
     // Боковой панели - без линзы. Отражение того, что под ней, и слой - по её скруглению
     sidebarOwnGlass(su) && `--kt-liquid-sb: ${liquidFilter({ ...su, liquidLens: 0 }, under ? sidebarRadius(su) : liquidLayer(su) ? sidebarRadius(su) - sidebarBorder(su) : undefined, liquidLayer(su))}`,
     // У light полоса повторяет скругление, а у кнопки подключения оно своё
@@ -1895,18 +1619,18 @@ export function generateCSS(cfg: ThemeConfig, opts: GenerateOptions = {}): strin
   css += section(++n, 'Флаги серверов', 'Название сервера - <span class="text-sm truncate" title="...">. Правила срабатывают, только если\nназвание начинается с флага (буквы-регионы U+1F1E6...U+1F1FF)', flagRules(cfg));
 
   const div = dividerRules(cfg, rule);
-  if (div.css) css += section(++n, 'Разделители', 'Горизонтальные полосы (Separator: настройки, правила, логи, окна) и вертикальные на главной', div.css);
+  if (div) css += section(++n, 'Разделители', 'Горизонтальные полосы (Separator: настройки, правила, логи, окна) и вертикальные на главной', div);
   css += section(++n, 'Иконки меню', 'components/icons/sidebar-icons.tsx. Каждая иконка узнаётся по началу контура (path d): у пунктов\nнет своих атрибутов, а порядок меняется - без профилей в меню три пункта', sidebarIconRules(cfg, rule));
 
   const click = clickRules(cfg, rule);
   const fun = funRules(cfg, rule);
-  css += section(++n, 'Эффекты', 'Подсветка по пингу, реакция фона на подключение, бегущая рамка, «дыхание» выбранного', fun.css);
+  css += section(++n, 'Эффекты', 'Подсветка по пингу, реакция фона на подключение, бегущая рамка', fun.css);
 
   const props = [...new Set([...click.props, ...fun.props, ...(m.entrance !== 'none' ? ['--kt-fresh'] : []), ...(rowsFixed(cfg) ? ['--kt-row-k'] : []),
     ...(liquidLayer(cfg.surfaces) && (m.entrance !== 'none' || rowsFixed(cfg)) ? ['--kt-in-o'] : []),
     ...(bgAnimation(cfg.background.light) === 'flow' || bgAnimation(cfg.background.dark) === 'flow' ? ['--kt-flow'] : [])])];
   const propsCss = props.map((p) => `@property ${p} {\n    ${PROPS[p].replace(/; /g, ';\n    ')}\n}\n`).join('');
-  const allKf = { ...baseKeyframes(cfg), ...powerKeyframes(cfg), ...fun.keyframes, ...div.keyframes, ...kfs };
+  const allKf = { ...baseKeyframes(cfg), ...powerKeyframes(cfg), ...fun.keyframes, ...kfs };
   css += section(++n, 'Анимации', 'Переходы, появление карточек, эффект нажатия, ключевые кадры', propsCss + motionRules(cfg) + click.css + kfCss(allKf));
   css += section(++n, 'Мелочи', 'Полоса прокрутки, выделение текста, подсказки, заголовок страницы', extrasRules(cfg));
   if (m.reduce) {

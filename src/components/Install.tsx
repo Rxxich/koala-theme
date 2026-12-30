@@ -11,7 +11,7 @@ import { Button, TextField } from './ui';
 import { readLocal, writeLocal } from '../lib/storage';
 
 export function srrSnippet(url: string) {
-  return `{\n  "key": "custom-css",\n  "value": "${url || 'https://example.com/custom.css'}"\n}`;
+  return JSON.stringify({ key: 'custom-css', value: url || 'https://example.com/custom.css' }, null, 2);
 }
 
 export function Install() {

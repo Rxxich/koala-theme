@@ -32,6 +32,7 @@
 
   const svg = (d, cls = 'size-4', vb = '0 0 24 24') =>
     `<svg class="${cls}" viewBox="${vb}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const EXTERNAL = '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>';
   const LUCIDE = {
     dots: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
     edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/>',
@@ -485,8 +486,9 @@
   };
   const BTN_SIZE = { default: 'h-9 px-4 py-2 has-[>svg]:px-3', sm: 'h-8 gap-1.5 px-3 has-[>svg]:px-2.5', xs: 'h-6 gap-1 px-2 text-xs has-[>svg]:px-1.5', icon: 'size-9', 'icon-sm': 'size-8 p-1 bg-clip-content' };
   const button = (variant, label, act, size = 'sm', extra = '') => `<button data-act="${act}" data-slot="button" data-variant="${variant}" data-size="${size}" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-stroke ${BTN[variant]} ${/(^| )size-/.test(extra) ? BTN_SIZE[size].replace(/size-\d+ ?/, '') : BTN_SIZE[size]} cursor-pointer ${extra}">${label}</button>`;
-  // components/ui/switch.tsx с 1.7: серая дорожка, включённый - цвет --switch-on, ручка - --switch-knob
-  const sw = (on, key) => `<button type="button" role="switch" aria-checked="${on}" data-switch="${key}" data-state="${on ? 'checked' : 'unchecked'}" data-slot="switch" data-size="default" class="peer group/switch inline-flex shrink-0 items-center rounded-full p-0.5 outline-hidden transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 data-[state=unchecked]:bg-muted-foreground/50 enabled:hover:data-[state=unchecked]:bg-muted-foreground/62 dark:data-[state=unchecked]:bg-foreground/22 dark:enabled:hover:data-[state=unchecked]:bg-foreground/30 data-[state=checked]:bg-switch-on enabled:hover:data-[state=checked]:bg-switch-on-hover focus-visible:outline-2! focus-visible:outline-solid! focus-visible:outline-offset-2 focus-visible:outline-foreground! data-[size=default]:h-6 data-[size=default]:w-10 data-[size=sm]:h-4 data-[size=sm]:w-7 cursor-pointer"><span data-slot="switch-thumb" data-state="${on ? 'checked' : 'unchecked'}" class="pointer-events-none block rounded-full bg-switch-knob shadow-[0_1px_3px_var(--switch-knob-shadow)] transition-[translate,scale] duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none group-data-[size=default]/switch:size-5 group-data-[size=sm]/switch:size-3 data-[state=checked]:group-data-[size=default]/switch:translate-x-4 data-[state=checked]:group-data-[size=sm]/switch:translate-x-3 group-enabled/switch:group-active/switch:scale-[0.875]"></span></button>`;
+  // components/ui/switch.tsx с 1.7: серая дорожка, включённый - цвет --switch-on, ручка - --switch-knob. С 1.7.5
+  // ручка во всю высоту дорожки, зазор вокруг неё - прозрачная рамка 2px
+  const sw = (on, key) => `<button type="button" role="switch" aria-checked="${on}" data-switch="${key}" data-state="${on ? 'checked' : 'unchecked'}" data-slot="switch" data-size="default" class="peer group/switch inline-flex shrink-0 items-center rounded-full outline-hidden transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 data-[state=unchecked]:bg-muted-foreground/50 enabled:hover:data-[state=unchecked]:bg-muted-foreground/62 dark:data-[state=unchecked]:bg-foreground/22 dark:enabled:hover:data-[state=unchecked]:bg-foreground/30 data-[state=checked]:bg-switch-on enabled:hover:data-[state=checked]:bg-switch-on-hover focus-visible:outline-2! focus-visible:outline-solid! focus-visible:outline-offset-2 focus-visible:outline-foreground! data-[size=default]:h-6 data-[size=default]:w-10 data-[size=sm]:h-4 data-[size=sm]:w-7 cursor-pointer"><span data-slot="switch-thumb" data-state="${on ? 'checked' : 'unchecked'}" class="pointer-events-none block rounded-full bg-switch-knob transition-[translate,scale] duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none border-2 border-transparent bg-clip-padding drop-shadow-[0_1px_1.5px_var(--switch-knob-shadow)] group-data-[size=default]/switch:size-6 group-data-[size=sm]/switch:size-4 data-[state=checked]:group-data-[size=default]/switch:translate-x-4 data-[state=checked]:group-data-[size=sm]/switch:translate-x-3 group-enabled/switch:group-active/switch:scale-[0.875]"></span></button>`;
   const segmented = (key, value, options) => `<div role="radiogroup" data-seg="${key}" aria-orientation="horizontal" class="inline-flex h-8 items-center rounded-lg bg-card/50 p-1 inset-ring inset-ring-stroke backdrop-blur-xl">${options.map(([v, l]) => `<button type="button" role="radio" data-seg-opt="${v}" aria-checked="${v === value}" data-state="${v === value ? 'checked' : 'unchecked'}" class="relative inline-flex h-full cursor-pointer items-center justify-center gap-1 rounded-sm border border-transparent px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none transition-all duration-200 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:text-muted-foreground data-[state=checked]:border-stroke-power-on/50 data-[state=checked]:bg-gradient-to-br data-[state=checked]:from-gradient-start-power-on/15 data-[state=checked]:to-gradient-end-power-on/15 data-[state=checked]:text-foreground data-[state=checked]:shadow-sm">${l}</button>`).join('')}</div>`;
   const numberInput = (val, unit, w = 'w-28') => `<div data-slot="input-group" role="group" class="group/input-group border-stroke relative flex items-center rounded-xl border bg-card/50 backdrop-blur-xl transition-[color,box-shadow] outline-none min-w-0 has-[>[data-align=inline-end]]:[&>input]:pr-2 h-8 ${w}"><input data-slot="input-group-control" inputmode="numeric" value="${val}" class="file:text-foreground placeholder:text-muted-foreground border-stroke h-9 w-full min-w-0 border px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm flex-1 rounded-none border-0 bg-transparent backdrop-blur-none shadow-none focus-visible:ring-0 dark:bg-transparent tabular-nums">${unit ? `<div role="group" data-slot="input-group-addon" data-align="inline-end" class="text-muted-foreground flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium select-none order-last pr-3"><span class="text-muted-foreground flex items-center gap-2 text-sm">${unit}</span></div>` : ''}</div>`;
   const BADGE = 'inline-flex h-5 items-center gap-1 rounded-md border px-1.5 text-[11px] leading-none font-medium whitespace-nowrap';
@@ -552,7 +554,8 @@
       sRow('Смешанный порт', numberInput(7890, ''), { badges: profileBadge }) + swRow('Разрешить подключения из локальной сети', false, 'lan') + swRow('IPv6', false, 'ipv6')))],
     advanced: ['Дополнительно', 'wrench', () => section('Дополнительно', group(
       sRow('Тестовый URL', `<input data-slot="input" value="https://www.gstatic.com/generate_204" class="file:text-foreground placeholder:text-muted-foreground border-stroke h-8 w-64 min-w-0 rounded-xl border bg-card/50 backdrop-blur-xl px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm">`) + sRow('Таймаут проверки задержки', numberInput(5000, 'мс')) + sRow('Свой CSS', `${button('outline', 'Изменить', 'css')}`)))],
-    about: ['О программе', 'info', () => section('О программе', `<div class="flex flex-col gap-4 rounded-xl border border-stroke bg-card/50 p-5 shadow-sm backdrop-blur-xl"><div class="flex items-center gap-3"><div class="size-12 rounded-xl bg-gradient-to-br from-gradient-start-power-on to-gradient-end-power-on"></div><div><div class="text-base font-semibold">Koala Clash</div><div class="text-sm text-muted-foreground">Версия 1.7.3</div></div></div><div class="flex flex-wrap gap-2">${button('default', 'Проверить обновления', 'update')}${button('outline', 'GitHub', 'github')}</div></div>`)]
+// settings/sections/about.tsx
+    about: ['О программе', 'info', () => section('О программе', `<div class="flex flex-col gap-4 rounded-xl border border-stroke bg-card/50 p-5 shadow-sm backdrop-blur-xl"><div class="flex items-center gap-4"><div class="size-14 shrink-0 rounded-2xl bg-gradient-to-br from-gradient-start-power-on to-gradient-end-power-on"></div><div class="min-w-0 flex-1"><div class="text-lg leading-6 font-semibold">Koala Clash</div><div class="text-[13px] text-muted-foreground tabular-nums select-text">Версия 1.7.5 · mihomo 1.19.35</div><div aria-live="polite" class="mt-0.5 h-4 text-xs text-muted-foreground"></div></div></div><div class="flex flex-wrap gap-2">${button('default', `${svg('<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>')}Проверить обновления`, 'update')}${button('outline', `${svg('<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/>')}Обучение`, 'tour')}${button('ghost', `${svg(EXTERNAL)}GitHub`, 'github')}</div></div>`)]
   };
   const NAV_GROUPS = { main: ['connection', 'general', 'interface', 'shortcuts'], expert: ['core', 'ports', 'advanced'], footer: ['about'] };
   const NAV_SVG = {
@@ -569,7 +572,7 @@
   function renderSettings() {
     const item = (id) => {
       const [label, icon] = SECTIONS[id], active = id === settingsSection;
-      return `<button type="button" data-settings-nav="${id}"${active ? ' aria-current="page"' : ''} class="flex h-8 w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-lg border border-transparent px-2.5 text-sm text-muted-foreground outline-none transition-colors duration-150 hover:bg-accent/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60${active ? ' border-stroke-power-on/50 bg-gradient-to-br from-gradient-start-power-on/15 to-gradient-end-power-on/15 font-medium text-foreground shadow-sm hover:bg-transparent' : ''}">${svg(NAV_SVG[icon], 'size-4 shrink-0')}<span class="truncate">${label}</span></button>`;
+      return `<button type="button" data-settings-nav="${id}"${active ? ' aria-current="page"' : ''} class="flex h-8 w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 text-sm outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 ${active ? 'border-stroke-power-on/50 bg-gradient-to-br from-gradient-start-power-on/15 to-gradient-end-power-on/15 font-medium text-foreground shadow-sm hover:bg-transparent' : 'border-transparent text-muted-foreground hover:bg-accent/50'}">${svg(NAV_SVG[icon], 'size-4 shrink-0')}<span class="truncate">${label}</span></button>`;
     };
     $('settingsBody').innerHTML = `<nav aria-label="Разделы настроек" class="flex shrink-0 flex-col gap-0.5 overflow-y-auto pb-2 pl-2 custom-scrollbar w-48">${NAV_GROUPS.main.map(item).join('')}<div class="mt-4 mb-1 shrink-0 px-2.5 text-xs font-medium text-muted-foreground">Для опытных</div>${NAV_GROUPS.expert.map(item).join('')}<div class="mt-auto pt-3">${NAV_GROUPS.footer.map(item).join('')}</div></nav><div class="min-w-0 flex-1 overflow-y-auto custom-scrollbar" id="settingsScroll"><div class="mx-auto max-w-[680px] px-5 pt-1">${SECTIONS[settingsSection][2]()}</div></div>`;
   }
@@ -736,7 +739,19 @@
 
   let menuEl = null;
   function closePortals() {
-    menuEl?.remove(); menuEl = null;
+    const box = menuEl?.querySelector('[data-slot=select-content], [data-slot=dropdown-menu-content]');
+    if (box) {
+      // Presence в Radix: список и меню с data-state="closed" убираются по концу своей анимации исчезновения.
+      // У списка так с 1.7.5, раньше он закрывался по data-closing
+      const el = menuEl;
+      box.dataset.state = 'closed';
+      box.style.pointerEvents = 'none';
+      const done = () => el.remove();
+      const name = getComputedStyle(box).animationName;
+      if (!name || name === 'none') done();
+      else { box.addEventListener('animationend', (e) => { if (e.target === box) done(); }); setTimeout(done, 600); }
+    } else menuEl?.remove();
+    menuEl = null;
     document.querySelectorAll('[data-select][data-state=open]').forEach((s) => s.dataset.state = 'closed');
   }
   const MENU_ITEM = 'focus:bg-accent/50 focus:text-foreground hover:bg-accent/50 [&_svg:not([class*=\'text-\'])]:text-foreground/60 relative flex cursor-default items-center gap-2 rounded-xl px-2.5 py-2 text-sm outline-hidden select-none transition-colors [&_svg]:shrink-0 [&_svg:not([class*=\'size-\'])]:size-4';
@@ -746,11 +761,12 @@
     menuEl = document.createElement('div');
     menuEl.setAttribute('data-radix-popper-content-wrapper', '');
     menuEl.className = 'kt-pop';
-    menuEl.innerHTML = `<div data-slot="dropdown-menu-content" role="menu" data-state="open" data-side="bottom" class="bg-card/50 backdrop-blur-xl text-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 z-50 min-w-[8rem] overflow-x-hidden overflow-y-auto rounded-2xl border border-stroke p-1.5 shadow-lg" style="width:210px">${items.map((it) => it === '-' ? '<div role="separator" data-slot="dropdown-menu-separator" class="bg-stroke -mx-1 my-1 h-px"></div>' : `<div role="menuitem" data-item="${it.id}" data-slot="dropdown-menu-item" ${it.danger ? 'data-variant="destructive"' : ''} class="${MENU_ITEM} ${it.danger ? 'data-[variant=destructive]:text-destructive' : ''}">${it.icon ? svg(LUCIDE[it.icon], it.lucide ? `lucide lucide-${it.icon}` : '') : ''}${it.label}</div>`).join('')}</div>`;
+    // Как DropdownMenuContent клиента 1.7.5 у «⋯»: align="end", sideOffset 4, переменные размера кнопки от Radix
+    menuEl.innerHTML = `<div data-slot="dropdown-menu-content" role="menu" data-state="open" data-side="bottom" data-align="end" class="bg-card/50 backdrop-blur-xl text-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 z-50 min-w-[8rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-2xl border border-stroke p-1.5 shadow-lg" style="width:210px;--radix-dropdown-menu-trigger-width:${r.width}px;--radix-dropdown-menu-trigger-height:${r.height}px;--radix-dropdown-menu-content-transform-origin:100% 0px">${items.map((it) => it === '-' ? '<div role="separator" data-slot="dropdown-menu-separator" class="bg-stroke -mx-1 my-1 h-px"></div>' : `<div role="menuitem" data-item="${it.id}" data-slot="dropdown-menu-item" ${it.danger ? 'data-variant="destructive"' : ''} class="${MENU_ITEM} ${it.danger ? 'data-[variant=destructive]:text-destructive' : ''}">${it.icon ? svg(LUCIDE[it.icon], it.lucide ? `lucide lucide-${it.icon}` : '') : ''}${it.label}</div>`).join('')}</div>`;
     portal.appendChild(menuEl);
     const mw = 210;
     menuEl.style.left = Math.min(innerWidth - mw - 8, r.right - mw) + 'px';
-    menuEl.style.top = r.bottom + 6 + 'px';
+    menuEl.style.top = r.bottom + 4 + 'px';
     menuEl.onclick = (e) => {
       const it = e.target.closest('[data-item]');
       if (!it) return;
@@ -770,11 +786,15 @@
     trigger.dataset.state = 'open';
     const r = trigger.getBoundingClientRect();
     menuEl = document.createElement('div');
+    menuEl.setAttribute('data-radix-popper-content-wrapper', '');
     menuEl.className = 'kt-pop';
-    menuEl.innerHTML = `<div data-slot="select-content" data-state="open" class="bg-card/50 backdrop-blur-xl text-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 relative z-50 min-w-[8rem] overflow-hidden rounded-xl border border-stroke shadow-md p-1" style="min-width:${Math.max(140, r.width)}px">${opts.map((o) => `<div data-slot="select-item" data-opt="${o}" class="relative flex w-full cursor-default items-center gap-2 rounded-lg py-1.5 pr-8 pl-2 text-sm outline-hidden select-none hover:bg-accent/50">${o}${o === cur ? `<span class="absolute right-2 flex size-3.5 items-center justify-center">${svg(LUCIDE.check, 'size-4')}</span>` : ''}</div>`).join('')}</div>`;
+    // Как SelectContent клиента 1.7.5: position="popper", align="center", sideOffset 0 и translate-y-1 у
+    // data-side=bottom, переменные размера кнопки от Radix
+    menuEl.innerHTML = `<div data-slot="select-content" data-state="open" data-side="bottom" data-align="center" class="bg-card/50 backdrop-blur-xl text-foreground duration-150 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:pointer-events-none data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 relative z-50 min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-2xl border border-stroke p-1.5 shadow-lg data-[side=bottom]:translate-y-1 data-[side=top]:-translate-y-1" style="--radix-select-trigger-width:${r.width}px;--radix-select-trigger-height:${r.height}px;--radix-select-content-transform-origin:50% 0px;min-width:${r.width}px"><div data-radix-select-viewport class="p-0 w-full min-w-[var(--radix-select-trigger-width)] scroll-my-1" style="overflow:hidden auto">${opts.map((o) => `<div data-slot="select-item" data-opt="${o}" class="relative flex w-full cursor-default items-center gap-2 rounded-lg py-1.5 pr-8 pl-2 text-sm outline-hidden select-none hover:bg-accent/50">${o}${o === cur ? `<span class="absolute right-2 flex size-3.5 items-center justify-center">${svg(LUCIDE.check, 'size-4')}</span>` : ''}</div>`).join('')}</div></div>`;
     portal.appendChild(menuEl);
-    menuEl.style.left = r.left + 'px';
-    menuEl.style.top = r.bottom + 4 + 'px';
+    const mw = menuEl.offsetWidth;
+    menuEl.style.left = Math.max(8, Math.min(innerWidth - mw - 8, r.left + r.width / 2 - mw / 2)) + 'px';
+    menuEl.style.top = r.bottom + 'px';
     menuEl.onclick = (e) => {
       const o = e.target.closest('[data-opt]');
       if (!o) return;
@@ -799,6 +819,65 @@
     }
     if (menuEl && !e.target.closest('.kt-pop') && !e.target.closest('[data-select]')) closePortals();
   }, true);
+
+  /* Обновление клиента (components/updater/update-banner.tsx, с 1.7.5): плашка поверх окна, под ней по кнопке
+     «Что нового» - список изменений. Скругление плашки - в style, класса rounded-2xl у неё нет */
+  let bannerEl = null, notesEl = null, bannerTimer = 0;
+  const closeNotes = () => {
+    if (!notesEl) return;
+    const el = notesEl, box = el.firstElementChild;
+    notesEl = null;
+    box.dataset.state = 'closed';
+    const name = getComputedStyle(box).animationName;
+    if (!name || name === 'none') el.remove();
+    else { box.addEventListener('animationend', (e) => { if (e.target === box) el.remove(); }); setTimeout(() => el.remove(), 600); }
+  };
+  function closeBanner() { clearInterval(bannerTimer); closeNotes(); bannerEl?.remove(); bannerEl = null; }
+  function openNotes() {
+    const r = bannerEl.firstElementChild.getBoundingClientRect(), w = 384;
+    notesEl = document.createElement('div');
+    notesEl.setAttribute('data-radix-popper-content-wrapper', '');
+    notesEl.className = 'kt-pop';
+    notesEl.style.cssText = `left:${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px;top:${r.bottom + 8}px`;
+    notesEl.innerHTML = `<div role="dialog" data-slot="popover-content" data-state="open" data-side="bottom" data-align="center" class="text-foreground backdrop-blur-xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 z-50 origin-(--radix-popover-content-transform-origin) rounded-2xl border border-stroke p-4 shadow-lg outline-hidden flex w-96 flex-col gap-3 bg-card/90 dark:bg-card/50" style="--radix-popover-content-transform-origin:50% 0px">
+      <div class="-mx-4 max-h-56 overflow-y-auto px-4 text-sm leading-6 text-foreground select-text custom-scrollbar"><ul class="flex list-disc flex-col gap-1.5 pl-5 marker:text-muted-foreground"><li>Обновление ставится прямо из окна программы</li><li>Плавное закрытие списков</li><li>Исправлены отступы у переключателей</li></ul></div>
+      <p class="text-[13px] text-muted-foreground">Koala Clash перезапустится, подключение ненадолго прервётся</p>
+      <div class="flex items-center gap-2">${button('ghost', `${svg(EXTERNAL)}Открыть на GitHub`, 'github', 'sm', '-ml-2')}${button('default', 'Обновить', 'banner-start', 'sm', 'ml-auto')}</div></div>`;
+    portal.appendChild(notesEl);
+  }
+  const bannerText = (t, cls = 'whitespace-nowrap text-foreground tabular-nums') => `<span class="text-sm font-medium ${cls}">${t}</span>`;
+  function bannerPhase(phase, progress = 0) {
+    const box = bannerEl.querySelector('[data-kt-line]');
+    if (phase === 'ready') box.innerHTML = bannerText('Версия 1.7.6 доступна') + button('default', '<span>Что нового</span>', 'banner-notes', 'sm', 'h-7 overflow-hidden rounded-full px-4 text-xs font-semibold');
+    else if (phase === 'downloading') box.innerHTML = bannerText(`Загрузка ${progress} %`)
+      + `<div class="relative w-28 overflow-hidden rounded-full"><div role="progressbar" data-slot="progress" class="bg-primary/20 relative h-2 w-full overflow-hidden rounded-full"><div data-slot="progress-indicator" class="bg-primary h-full w-full flex-1 transition-all" style="transform:translateX(-${100 - progress}%)"></div></div><span aria-hidden="true" class="absolute inset-y-0 left-0 w-1/2 animate-[update-sheen_1.6s_ease-in-out_infinite] bg-linear-to-r from-transparent via-primary-foreground/45 to-transparent motion-reduce:hidden"></span></div>`
+      + button('ghost', svg('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'), 'banner-cancel', 'icon-sm', 'size-7 rounded-full');
+    else box.innerHTML = `<span class="flex h-7 items-center gap-2 pr-3 text-sm font-medium whitespace-nowrap text-foreground">${svg('<path d="M21 12a9 9 0 1 1-6.219-8.56"/>', 'size-4 animate-spin').replace('<svg', '<svg role="status"')}Проверка файла…</span>`;
+  }
+  function banner() {
+    closeBanner();
+    bannerEl = document.createElement('div');
+    bannerEl.className = 'pointer-events-none fixed top-2.5 right-0 left-12 z-50 flex justify-center';
+    bannerEl.innerHTML = '<div data-slot="popover-anchor" class="kt-banner-enter pointer-events-auto relative flex min-h-10 items-center overflow-hidden border border-stroke bg-card/50 py-1.5 pr-2 pl-5 shadow-lg backdrop-blur-xl" style="border-radius:16px"><div data-kt-line class="flex items-center gap-3"></div></div>';
+    portal.appendChild(bannerEl);
+    bannerPhase('ready');
+  }
+  function bannerDownload() {
+    closeNotes();
+    let p = 0;
+    bannerPhase('downloading', p);
+    bannerTimer = setInterval(() => {
+      p += 4;
+      if (p < 100) {
+        bannerEl.querySelector('span').textContent = `Загрузка ${p} %`;
+        bannerEl.querySelector('[data-slot=progress-indicator]').style.transform = `translateX(-${100 - p}%)`;
+        return;
+      }
+      clearInterval(bannerTimer);
+      bannerPhase('checking');
+      setTimeout(closeBanner, 1800);
+    }, 140);
+  }
 
   let toaster = null;
   function toast(text, type = 'info') {
@@ -829,7 +908,7 @@
   const textInput = (id, value, placeholder, extra = '') => `<input id="${id}" data-slot="input" value="${esc(value)}" placeholder="${placeholder}" class="file:text-foreground placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground border-stroke h-9 w-full min-w-0 rounded-xl border bg-card/50 backdrop-blur-xl px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm ${extra}">`;
   const disclosure = (label, body) => `<div class="flex flex-col" data-disclosure><button type="button" aria-expanded="false" data-disclosure-toggle class="flex cursor-pointer items-center gap-1 self-start rounded-md px-1 py-1 text-[13px] font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60">${svg('<path d="m9 18 6-6-6-6"/>', 'size-4 transition-transform duration-200')}${label}</button><div class="overflow-hidden" hidden><div class="pt-2">${body}</div></div></div>`;
   const downloadOptions = () => group(swRow('Обновлять через прокси', false, 'profile-use-proxy', { desc: 'Если сервер подписки недоступен без VPN' }))
-    + `<div class="flex flex-col gap-1.5">${fieldLabel('Свой User-Agent', 'profile-ua')}${textInput('profile-ua', '', 'koala-clash/1.7.3', 'font-mono text-[12.5px] md:text-[12.5px]')}</div>`;
+    + `<div class="flex flex-col gap-1.5">${fieldLabel('Свой User-Agent', 'profile-ua')}${textInput('profile-ua', '', 'koala-clash/1.7.5', 'font-mono text-[12.5px] md:text-[12.5px]')}</div>`;
   const intervalSlider = () => {
     const stops = ['Вручную', '1 ч', '6 ч', '12 ч', '1 д'], idx = 2, last = stops.length - 1, left = (i) => `calc(${(i / last) * 100}% + ${8 - (i / last) * 16}px)`;
     return `<div class="flex flex-col gap-1.5"><div class="flex items-baseline justify-between gap-3 px-1"><span class="text-[13px] font-medium text-muted-foreground">Обновлять</span><span class="text-sm font-medium">Каждые 6 часов</span></div><div class="flex flex-col gap-2.5 px-1 pt-1"><span dir="ltr" data-orientation="horizontal" class="relative flex h-5 w-full touch-none items-center select-none data-disabled:opacity-50"><span data-orientation="horizontal" class="relative h-1.5 grow overflow-hidden rounded-full bg-foreground/10"><span data-orientation="horizontal" class="absolute h-full bg-gradient-to-r from-gradient-start-power-on to-gradient-end-power-on" style="left:0%;right:${100 - (idx / last) * 100}%"></span></span>${stops.map((s, i) => i > idx ? `<span aria-hidden="true" class="pointer-events-none absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground/30" style="left:${left(i)}"></span>` : '').join('')}<span style="position:absolute;left:${left(idx)};transform:translateX(-50%)"><span role="slider" aria-valuenow="${idx}" class="z-10 block size-4 cursor-grab rounded-full border border-stroke-power-on bg-white shadow-md outline-none transition-transform focus-visible:ring-4 focus-visible:ring-ring/40 active:cursor-grabbing active:scale-110"></span></span></span><div aria-hidden="true" class="relative h-4 text-[11px] text-muted-foreground">${stops.map((s, i) => `<span class="absolute top-0 whitespace-nowrap ${i === 0 ? 'left-0' : i === last ? 'right-0' : '-translate-x-1/2'}${i === idx ? ' text-foreground' : ''}"${i > 0 && i < last ? ` style="left:${left(i)}"` : ''}>${s}</span>`).join('')}</div></div><p class="px-1 pt-0.5 text-[13px] text-muted-foreground">Провайдер советует обновлять каждые 6 часов</p></div>`;
@@ -901,6 +980,13 @@
     else if (act === 'delete') dialog('delete');
     else if (act === 'more') openMenu(a, [{ id: 'a', label: 'Экспорт настроек', icon: 'file' }, { id: 'b', label: 'Открыть папку', icon: 'file' }]);
     else if (act === 'refresh-profile') { a.classList.add('kt-spin'); setTimeout(() => { a.classList.remove('kt-spin'); toast('Подписка обновлена', 'success'); }, 900); }
+    else if (act === 'update') banner();
+    else if (act === 'banner-notes') {
+      const open = !notesEl;
+      if (open) openNotes(); else closeNotes();
+      a.firstElementChild.textContent = open ? 'Скрыть' : 'Что нового';
+    } else if (act === 'banner-start') bannerDownload();
+    else if (act === 'banner-cancel') { clearInterval(bannerTimer); bannerPhase('ready'); }
     else if (act === 'support') toast('Откроется чат поддержки', 'info');
     else if (act === 'close-all') toast('Все подключения закрыты', 'info');
     else if (act === 'rules-edit') { rulesEditing = true; renderRules(); rulesHeader(); }
@@ -914,7 +1000,7 @@
     const w = $('wrapper');
     w.classList.remove('kt-bump'); void w.offsetWidth; w.classList.add('kt-bump');
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closePortals(); closeDialog(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closePortals(); closeDialog(); closeBanner(); } });
 
   /* ---------- Начальная отрисовка ---------- */
   renderProfiles();
@@ -934,6 +1020,7 @@
     toast,
     dialog: (kind = 'import') => dialog(kind),
     closeDialog,
+    banner() { if (bannerEl) closeBanner(); else banner(); },
     menu() {
       go('profiles');
       setTimeout(() => { const b = document.querySelector('[data-menu]'); if (b) b.click(); }, 30);

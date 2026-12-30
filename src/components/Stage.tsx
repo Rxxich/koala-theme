@@ -5,7 +5,7 @@ import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState
 import {
   Moon, Sun, Power, Loader, AlertTriangle, PanelLeft, MessageSquare, MousePointer2, Bell, SquareStack,
   RotateCcw, Maximize2, ScanLine, Palette as PaletteIcon, X, Download, Wand2, Home, Users, Server, Cable, ListChecks, ScrollText, Settings,
-  Eye, ChevronDown, AppWindow
+  Eye, ChevronDown, AppWindow, CircleArrowUp, PowerOff
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { generateCSS } from '../lib/generator';
@@ -14,8 +14,8 @@ import { useStore, type PowerState, type PreviewPage } from '../state/store';
 import { galleryById } from '../data/themes';
 import { presetById } from '../data/presets';
 import { PaletteWindow } from './PaletteWindow';
-import { cx, Popover } from './ui';
-import { downloadText } from '../lib/share';
+import { cx, Popover, Select } from './ui';
+import { downloadText, fetchTheme } from '../lib/share';
 import { readLocal, writeLocal } from '../lib/storage';
 import { svgBackdrop } from '../lib/env';
 
@@ -28,6 +28,7 @@ interface KTApi {
   replay: () => void;
   toast: (t: string, type?: string) => void;
   dialog: (k?: string) => void;
+  banner: () => void;
   closeDialog: () => void;
   menu: () => void;
   tooltip: () => void;
@@ -60,13 +61,11 @@ const PAGES: { id: PreviewPage; label: string; icon: typeof Home }[] = [
 ];
 
 const POWER: { id: PowerState; label: string; icon: typeof Power }[] = [
-  { id: 'off', label: 'Отключено', icon: Power },
+  { id: 'off', label: 'Отключено', icon: PowerOff },
   { id: 'loading', label: 'Подключение', icon: Loader },
   { id: 'on', label: 'Подключено', icon: Power },
   { id: 'error', label: 'Ошибка ядра', icon: AlertTriangle }
 ];
-
-const themeCache = new Map<string, string>();
 
 /**
  * Превью в Firefox и Safari: фильтр преломления там не рисуется. Пустые переменные убирают его из
@@ -104,6 +103,7 @@ export function Stage() {
     { label: 'Подсказку', icon: MousePointer2, run: () => kt?.tooltip() },
     { label: 'Уведомление', icon: Bell, run: () => kt?.toast('Профиль обновлён', 'success') },
     { label: 'Диалог', icon: MessageSquare, run: () => kt?.dialog('import') },
+    { label: 'Плашку обновления', icon: CircleArrowUp, run: () => kt?.banner() },
     { label: 'Анимации появления заново', icon: RotateCcw, run: () => kt?.replay() }
   ];
 
@@ -116,9 +116,12 @@ export function Stage() {
     if (!viewing) { setViewCss(null); return; }
     const t = galleryById(viewing);
     if (!t) return;
-    if (themeCache.has(t.file)) { setViewCss(themeCache.get(t.file)!); return; }
-    fetch(t.file).then((r) => r.text()).then((text) => { themeCache.set(t.file, text); setViewCss(text); }).catch(() => setViewCss(''));
-  }, [viewing]);
+    // Пока файл грузится, могли выбрать другую тему - опоздавший ответ не показываем
+    let stale = false;
+    fetchTheme(t.file).then((text) => { if (!stale) setViewCss(text); })
+      .catch(() => { if (!stale) { set({ viewing: null }); useStore.getState().notify('Не удалось загрузить тему'); } });
+    return () => { stale = true; };
+  }, [viewing, set]);
 
   // Подключение к макету
   const onLoad = () => {
@@ -239,10 +242,10 @@ export function Stage() {
             </button>
           ))}
         </div>
-        <div className="tb-group" role="group" aria-label="Подключение">
+        <div className="tb-group tb-states" role="group" aria-label="Подключение">
           {POWER.map((p) => (
             <button key={p.id} className={cx('tb-btn', `pw-${p.id}`, power === p.id && 'active')} onClick={() => set({ power: p.id, page: 'home' })} title={p.label}>
-              <p.icon size={15} className={p.id === 'loading' && power === 'loading' ? 'spin' : ''} />
+              <p.icon size={15} className={p.id === 'loading' && power === 'loading' ? 'spin' : ''} /><span className="tb-label">{p.label}</span>
             </button>
           ))}
         </div>
@@ -263,15 +266,14 @@ export function Stage() {
         </Popover>
         <div className="tb-spacer" />
         <div className="tb-group" role="group" aria-label="Окно">
-          <select className="tb-select" value={size} onChange={(e) => { setSize(e.target.value); writeLocal('koala-theme:size', e.target.value); }} title="Размер окна клиента">
-            {SIZES.map((s) => <option key={s.id} value={s.id}>{s.label}{s.note ? ` · ${s.note}` : ''}</option>)}
-          </select>
+          <Select bare label="Размер окна клиента" minWidth={170} value={win.id} onChange={(v) => { setSize(v); writeLocal('koala-theme:size', v); }}
+            options={SIZES.map((s) => ({ value: s.id, label: s.label, note: s.note }))} />
           <button className={cx('tb-btn', fit && 'active')} onClick={() => setFit(!fit)} title={fit ? 'Увеличить на всю сцену' : 'Вписать в экран'}>
             {fit ? <Maximize2 size={15} /> : <ScanLine size={15} />}
           </button>
           {tab === 'editor' && !viewing && (
-            <button className={cx('tb-btn tb-palette', paletteOpen && 'active')} onClick={() => set({ paletteOpen: !paletteOpen })} title="Окно палитры">
-              <PaletteIcon size={15} /><span className="tb-label">Палитра</span>
+            <button className={cx('tb-btn tb-palette', paletteOpen && 'active')} onClick={() => set({ paletteOpen: !paletteOpen })} title="Окно со всеми цветами палитры">
+              <PaletteIcon size={15} />
             </button>
           )}
         </div>

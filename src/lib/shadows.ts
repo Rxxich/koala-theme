@@ -5,30 +5,27 @@ import { mix, rgba } from './color';
 import type { Palette, Scheme, ShadowPreset, Shadows, Surfaces, TextShadowLayer } from './types';
 
 /** Слой тени. dx/dy - смещение при свете сверху, c - цвет слоя */
-interface Layer { dx: number; dy: number; blur: number; spread?: number; a: number; c?: 'base' | 'white' | 'accent' | 'pa' | 'pb' | 'solid'; inset?: boolean; fixed?: boolean }
+interface Layer { dx: number; dy: number; blur: number; spread?: number; a: number; c?: 'base' | 'accent' | 'start' | 'end'; inset?: boolean; fixed?: boolean }
 
 const L = (dx: number, dy: number, blur: number, a: number, extra: Partial<Layer> = {}): Layer => ({ dx, dy, blur, a, ...extra });
 
 export const SHADOW_LAYERS: Record<Exclude<ShadowPreset, 'app'>, { card: Layer[]; pop: Layer[]; btn: Layer[] }> = {
   none: { card: [], pop: [], btn: [] },
   soft: { card: [L(0, 1, 2, 0.05), L(0, 6, 16, 0.07)], pop: [L(0, 2, 6, 0.06), L(0, 20, 50, 0.16)], btn: [L(0, 1, 2, 0.08), L(0, 4, 10, 0.08)] },
-  medium: { card: [L(0, 2, 4, 0.07), L(0, 10, 28, 0.14)], pop: [L(0, 4, 10, 0.08), L(0, 28, 64, 0.24)], btn: [L(0, 2, 4, 0.1), L(0, 6, 16, 0.12)] },
-  floating: { card: [L(0, 6, 12, 0.05), L(0, 24, 56, 0.2)], pop: [L(0, 10, 20, 0.08), L(0, 40, 90, 0.32)], btn: [L(0, 6, 18, 0.16)] },
+  // Большая тень сжата разбросом: иначе от заголовка группы она ложилась на первый ряд серверов и гасила его текст
+  floating: { card: [L(0, 2, 6, 0.05), L(0, 18, 30, 0.2, { spread: -12 })], pop: [L(0, 10, 20, 0.08), L(0, 40, 90, 0.32)], btn: [L(0, 6, 18, 0.16)] },
   layered: {
     card: [L(0, 1, 1, 0.04), L(0, 2, 2, 0.04), L(0, 4, 4, 0.04), L(0, 8, 8, 0.04), L(0, 16, 16, 0.04), L(0, 32, 32, 0.04)],
     pop: [L(0, 2, 2, 0.05), L(0, 4, 4, 0.05), L(0, 8, 8, 0.05), L(0, 16, 16, 0.05), L(0, 32, 32, 0.05), L(0, 64, 64, 0.05)],
     btn: [L(0, 1, 1, 0.06), L(0, 2, 2, 0.06), L(0, 4, 4, 0.06)]
   },
   glow: { card: [L(0, 0, 0, 0.12, { spread: 1, c: 'accent', fixed: true }), L(0, 0, 24, 0.16, { c: 'accent' })], pop: [L(0, 0, 0, 0.16, { spread: 1, c: 'accent', fixed: true }), L(0, 0, 40, 0.22, { c: 'accent' }), L(0, 24, 60, 0.3)], btn: [L(0, 0, 18, 0.4, { c: 'accent' })] },
-  gradient: { card: [L(-8, 4, 24, 0.22, { c: 'pa' }), L(8, 8, 24, 0.22, { c: 'pb' })], pop: [L(-14, 8, 40, 0.25, { c: 'pa' }), L(14, 14, 40, 0.25, { c: 'pb' })], btn: [L(-4, 3, 12, 0.35, { c: 'pa' }), L(4, 5, 12, 0.35, { c: 'pb' })] },
   ambient: { card: [L(0, 14, 30, 0.22, { spread: -10, c: 'accent' }), L(0, 1, 2, 0.06)], pop: [L(0, 24, 50, 0.28, { spread: -14, c: 'accent' }), L(0, 4, 10, 0.1)], btn: [L(0, 8, 18, 0.4, { spread: -6, c: 'accent' })] },
-  neumorph: { card: [L(6, 6, 16, 0.13), L(-6, -6, 16, 0.85, { c: 'white' })], pop: [L(10, 10, 30, 0.18), L(-8, -8, 24, 0.8, { c: 'white' })], btn: [L(3, 3, 8, 0.14), L(-3, -3, 8, 0.8, { c: 'white' })] },
-  hard: { card: [L(4, 4, 0, 1, { c: 'solid' })], pop: [L(6, 6, 0, 1, { c: 'solid' })], btn: [L(3, 3, 0, 1, { c: 'solid' })] },
-  retro: { card: [L(4, 4, 0, 1, { c: 'accent' }), L(4, 4, 0, 1, { spread: 1.5, c: 'solid' })], pop: [L(6, 6, 0, 1, { c: 'accent' }), L(6, 6, 0, 1, { spread: 1.5, c: 'solid' })], btn: [L(3, 3, 0, 1, { c: 'accent' })] },
-  long: { card: Array.from({ length: 10 }, (_, i) => L(i + 1, i + 1, 0, 0.09 - i * 0.008)), pop: Array.from({ length: 14 }, (_, i) => L(i + 1, i + 1, 0, 0.08 - i * 0.005)), btn: Array.from({ length: 5 }, (_, i) => L(i + 1, i + 1, 0, 0.12 - i * 0.02)) },
-  dual: { card: [L(-6, 6, 18, 0.25, { c: 'accent' }), L(6, 6, 18, 0.25, { c: 'pa' })], pop: [L(-10, 10, 30, 0.25, { c: 'accent' }), L(10, 10, 30, 0.25, { c: 'pa' })], btn: [L(-3, 3, 10, 0.35, { c: 'accent' }), L(3, 3, 10, 0.35, { c: 'pa' })] },
-  outline: { card: [L(0, 0, 0, 0.18, { spread: 1.5, c: 'accent', fixed: true }), L(0, 6, 14, 0.08)], pop: [L(0, 0, 0, 0.22, { spread: 1.5, c: 'accent', fixed: true }), L(0, 16, 40, 0.18)], btn: [L(0, 0, 0, 0.4, { spread: 1.5, c: 'accent', fixed: true })] },
-  inner: { card: [L(0, 1, 3, 0.12, { inset: true }), L(0, 0, 0, 0.04, { spread: 1, inset: true, fixed: true })], pop: [L(0, 18, 40, 0.2)], btn: [L(0, 1, 2, 0.15, { inset: true })] }
+  // Тонкая тёмная линия вплотную к карточке и короткая тень: край читается на любом фоне
+  crisp: { card: [L(0, 0, 0, 0.12, { spread: 1, fixed: true }), L(0, 1, 2, 0.12), L(0, 4, 8, 0.1, { spread: -2 })], pop: [L(0, 0, 0, 0.14, { spread: 1, fixed: true }), L(0, 4, 10, 0.14), L(0, 16, 32, 0.18)], btn: [L(0, 0, 0, 0.12, { spread: 1, fixed: true }), L(0, 1, 3, 0.14)] },
+  deep: { card: [L(0, 2, 4, 0.14), L(0, 12, 22, 0.24, { spread: -6 }), L(0, 26, 36, 0.22, { spread: -14 })], pop: [L(0, 4, 8, 0.14), L(0, 24, 48, 0.32), L(0, 50, 100, 0.34)], btn: [L(0, 2, 4, 0.16), L(0, 10, 20, 0.24, { spread: -4 })] },
+  // Два цвета кнопки подключения: слева снизу один, справа снизу другой
+  duo: { card: [L(-9, 10, 24, 0.24, { spread: -8, c: 'start' }), L(9, 12, 24, 0.28, { spread: -8, c: 'end' }), L(0, 1, 2, 0.06)], pop: [L(-18, 20, 46, 0.26, { spread: -12, c: 'start' }), L(18, 24, 46, 0.32, { spread: -12, c: 'end' }), L(0, 4, 10, 0.1)], btn: [L(-5, 6, 16, 0.32, { spread: -5, c: 'start' }), L(5, 7, 16, 0.36, { spread: -5, c: 'end' })] }
 };
 
 /** bare и bareHover - тень карточек без блика по кромке: для кнопки подключения, у которой блик свой */
@@ -39,13 +36,12 @@ function placer(s: Shadows) {
   const rad = ((s.angle - 90) * Math.PI) / 180;
   const cos = Math.cos(rad), sin = Math.sin(rad);
   const dist = s.distance / 100, blurK = s.blur / 100;
-  const hardMul = s.preset === 'hard' || s.preset === 'retro' ? s.hardOffset / 4 : 1;
   return (l: Layer, grow = 1) => {
-    const m = l.fixed ? 1 : dist * hardMul * grow;
+    const m = l.fixed ? 1 : dist * grow;
     return {
       x: (l.dx * cos - l.dy * sin) * m, y: (l.dx * sin + l.dy * cos) * m,
       blur: l.fixed ? l.blur : l.blur * blurK * grow,
-      spread: (l.spread ?? 0) + (l.fixed || l.c === 'solid' ? 0 : s.spread)
+      spread: (l.spread ?? 0) + (l.fixed ? 0 : s.spread)
     };
   };
 }
@@ -68,10 +64,7 @@ function fitTop(p: { x: number; y: number; blur: number; spread: number }) {
 }
 
 /** Во сколько раз тень при наведении больше обычной */
-const hoverGrow = (s: Shadows) => {
-  const h = s.hover / 100;
-  return s.preset === 'hard' || s.preset === 'retro' || s.preset === 'long' ? 1 + (h - 1) * 0.5 : h;
-};
+const hoverGrow = (s: Shadows) => s.hover / 100;
 
 /** Слои стиля. Неизвестный стиль (из повреждённого конфига) - как «Без теней», а не ошибка */
 const layersOf = (s: Shadows) => SHADOW_LAYERS[s.preset as Exclude<ShadowPreset, 'app'>] ?? SHADOW_LAYERS.none;
@@ -115,29 +108,32 @@ export const edgeLightSlice = (radius: number) => Math.max(Math.ceil(radius) + 1
  * её угол, y = R(1 - cos θ), поэтому свет держится у прямого края, сходит на нет к 65° и только потом
  * набирается тень. Внутренними тенями со сдвигом так нельзя: их серпы накладываются на всей дуге, и свет
  * резко упирался в тёмную рамку. Рамке блока нужна ненулевая толщина, иначе border-image не рисуется
- * (cardBorder). Сама картинка растрируется один раз и при прокрутке ничего не стоит
+ * (cardBorder). Сама картинка растрируется один раз и при прокрутке ничего не стоит. line - толщина линии, px, linePct -
+ * её сила: толстую рамку кнопки подключения со слабым светом карточек было бы не видно
  */
-export function edgeLightImage(radius: number, scheme: Scheme, pct: number): string {
+export function edgeLightImage(radius: number, scheme: Scheme, pct: number, line = 1, linePct = pct): string {
   const dark = scheme === 'dark';
   const k = pct / 100;
   const r2 = (x: number) => Math.round(x * 100) / 100;
   const c = edgeLightSlice(radius);
   const n = 2 * c + 1;
   const R = Math.max(0, radius);
-  const white = (a: number) => `stop-color='white' stop-opacity='${r2(a * k)}'`;
-  const black = (a: number) => `stop-color='black' stop-opacity='${r2(a * k)}'`;
+  const white = (a: number, m = linePct / 100) => `stop-color='white' stop-opacity='${r2(a * m)}'`;
+  const black = (a: number) => `stop-color='black' stop-opacity='${r2(a * linePct / 100)}'`;
   const stops = (list: [number, string][]) => list.map(([y, st]) => `<stop offset='${(y / n).toFixed(4)}' ${st}/>`).join('');
   // Прямой край занимает верхний пиксель: на нём свет ровный при любом скруглении
-  const hold = Math.max(1, 0.1 * R);
+  const hold = Math.max(line, 0.1 * R);
   const fade = Math.max(hold + 0.5, 0.58 * R);
   const side = Math.max(fade + 0.5, R);
   const [top, bottom, shade, soft] = dark ? [0.6, 0.75, 0.33, 0.16] : [0.9, 1, 0.15, 0.4];
-  const line = stops([[0, white(top)], [hold, white(top)], [fade, white(0)], [fade, black(0)], [side, black(shade)],
-    [n - side, black(shade)], [n - fade, black(0)], [n - fade, white(0)], [n - hold, white(bottom)], [n, white(bottom)]]);
-  const glow = stops([[0, white(soft)], [4, white(0)], [n - 4, white(0)], [n, white(soft)]]);
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${n}' height='${n}'><defs><linearGradient id='l' x1='0' y1='0' x2='0' y2='1'>${line}</linearGradient>`
+  // Тонкая линия по бокам уходит в тень. Толстой это оборвало бы кольцо, поэтому она там светлая, только слабее
+  const ring = line > 1 ? stops([[0, white(top)], [hold, white(top)], [side, white(0.34)], [n - side, white(0.34)], [n - hold, white(bottom)], [n, white(bottom)]])
+    : stops([[0, white(top)], [hold, white(top)], [fade, white(0)], [fade, black(0)], [side, black(shade)],
+      [n - side, black(shade)], [n - fade, black(0)], [n - fade, white(0)], [n - hold, white(bottom)], [n, white(bottom)]]);
+  const glow = stops([[0, white(soft, k)], [4, white(0)], [n - 4, white(0)], [n, white(soft, k)]]);
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${n}' height='${n}'><defs><linearGradient id='l' x1='0' y1='0' x2='0' y2='1'>${ring}</linearGradient>`
     + `<linearGradient id='g' x1='0' y1='0' x2='0' y2='1'>${glow}</linearGradient></defs><rect width='${n}' height='${n}' rx='${r2(R)}' fill='url(%23g)'/>`
-    + `<rect x='.5' y='.5' width='${n - 1}' height='${n - 1}' rx='${r2(Math.max(0, R - 0.5))}' fill='none' stroke='url(%23l)'/></svg>`;
+    + `<rect x='${r2(line / 2)}' y='${r2(line / 2)}' width='${n - line}' height='${n - line}' rx='${r2(Math.max(0, R - line / 2))}' fill='none' stroke='url(%23l)'${line === 1 ? '' : ` stroke-width='${line}'`}/></svg>`;
   return `url("data:image/svg+xml,${svg.replace(/</g, '%3C').replace(/>/g, '%3E')}")`;
 }
 /** Мягкий ободок жидкого стекла light */
@@ -158,20 +154,13 @@ export function shadowSet(s: Shadows, scheme: Scheme, pal: Palette, highlight: b
   const dark = scheme === 'dark';
   const k = s.intensity / 100;
   const base = s.color === 'primary' ? pal.primary : s.color === 'power' ? pal.powerOnEnd : s.color === 'custom' ? s.customColor : dark ? '#000000' : mix(pal.background, '#000000', 0.8);
-  const accent = s.color === 'auto' ? pal.primary : base;
   const boost = dark && s.color === 'auto' ? 3.2 : 1;
   const place = placer(s);
 
   const color = (l: Layer, mul: number) => {
     const a = Math.min(1, l.a * mul);
-    switch (l.c) {
-      case 'white': return dark ? rgba('#ffffff', Math.min(1, 0.045 * k * mul / 0.85 * l.a)) : rgba('#ffffff', Math.min(1, a * Math.min(1, k)));
-      case 'accent': return rgba(accent, Math.min(1, a * k));
-      case 'pa': return rgba(pal.powerOnStart, Math.min(1, a * k));
-      case 'pb': return rgba(pal.powerOnEnd, Math.min(1, a * k));
-      case 'solid': return s.color === 'auto' ? pal.foreground : base;
-      default: return rgba(base, Math.min(1, a * k * boost));
-    }
+    const own = l.c === 'start' ? pal.powerOnStart : l.c === 'end' ? pal.powerOnEnd : pal.primary;
+    return l.c && l.c !== 'base' ? rgba(s.color === 'auto' ? own : base, Math.min(1, a * k)) : rgba(base, Math.min(1, a * k * boost));
   };
   // fit - тень карточек, которые стоят в прокрутке страницы: верх укладывается в TOP_ROOM
   const render = (layers: Layer[], mul = 1, grow = 1, fit = false) => layers.map((l) => {
@@ -180,7 +169,7 @@ export function shadowSet(s: Shadows, scheme: Scheme, pal: Palette, highlight: b
     const r = (v: number) => Math.round(v * 10) / 10;
     return `${l.inset ? 'inset ' : ''}${r(x)}px ${r(y)}px ${r(blur)}px ${r(spread)}px ${color(l, mul)}`;
   });
-  const hi = (highlight || highlightBottom || glow || edge > 0) && s.preset !== 'neumorph' ? [highlightShadow(scheme, highlight, highlightBottom, glow, edge)] : [];
+  const hi = (highlight || highlightBottom || glow || edge > 0) ? [highlightShadow(scheme, highlight, highlightBottom, glow, edge)] : [];
   const join = (xs: string[]) => xs.join(', ') || 'none';
   const set = layersOf(s);
   const h = s.hover / 100;
@@ -201,7 +190,7 @@ export function textShadowCss(t: TextShadowLayer, pal: Palette, scheme: Scheme):
   const dark = scheme === 'dark';
   const op = t.opacity / 100;
   const base = t.color === 'primary' ? pal.primary : t.color === 'power' ? pal.powerOnEnd : t.color === 'custom' ? t.custom
-    : t.style === 'glow' || t.style === 'neon' ? pal.primary : dark ? '#000000' : mix(pal.background, '#000000', 0.75);
+    : t.style === 'glow' ? pal.primary : dark ? '#000000' : mix(pal.background, '#000000', 0.75);
   const rad = ((t.angle - 90) * Math.PI) / 180;
   const d = t.distance / 100, b = t.blur / 100;
   const off = (dist: number) => `${Math.round(-Math.sin(rad) * dist * d * 10) / 10}px ${Math.round(Math.cos(rad) * dist * d * 10) / 10}px`;
@@ -209,13 +198,6 @@ export function textShadowCss(t: TextShadowLayer, pal: Palette, scheme: Scheme):
   switch (t.style) {
     case 'soft': return `${off(1)} ${2 * b}px ${c(0.5)}, ${off(2)} ${8 * b}px ${c(0.35)}`;
     case 'glow': return `0 0 ${6 * b}px ${c(0.8)}, 0 0 ${16 * b}px ${c(0.5)}`;
-    case 'neon': return `0 0 ${2 * b}px ${rgba('#ffffff', 0.8 * op)}, 0 0 ${6 * b}px ${c(1)}, 0 0 ${14 * b}px ${c(0.9)}, 0 0 ${28 * b}px ${c(0.6)}`;
-    case 'hard': return `${off(2)} 0 ${c(1)}`;
-    case 'outline': return [`1px 0`, `-1px 0`, `0 1px`, `0 -1px`, `1px 1px`, `-1px -1px`, `1px -1px`, `-1px 1px`].map((o) => `${o} 0 ${c(1)}`).join(', ');
-    case 'emboss': return dark
-      ? `0 -1px 0 ${rgba('#000000', 0.7 * op)}, 0 1px 0 ${rgba('#ffffff', 0.12 * op)}`
-      : `0 1px 0 ${rgba('#ffffff', 0.9 * op)}, 0 -1px 0 ${c(0.35)}`;
-    case 'long': return Array.from({ length: 6 }, (_, i) => `${off(i + 1)} 0 ${c(0.5 - i * 0.07)}`).join(', ');
   }
   return null;
 }
@@ -226,10 +208,6 @@ export function textShadowReach(t: TextShadowLayer): number {
   switch (t.style) {
     case 'soft': return 2 * d + 8 * b;
     case 'glow': return 16 * b;
-    case 'neon': return 28 * b;
-    case 'hard': return 2 * d;
-    case 'long': return 6 * d;
-    case 'outline': case 'emboss': return 1;
   }
   return 0;
 }

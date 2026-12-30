@@ -38,7 +38,7 @@ export function ExtrasPanel() {
       </Group>
       <Group title="Заголовок страницы" spot={SPOTS.title}>
         <Segmented wrap size="sm" value={e.title} onChange={(v) => set('extras', 'title', v)} options={[
-          { value: 'app', label: 'Обычный' }, { value: 'gradient', label: 'Градиент' }, { value: 'accent', label: 'Акцент' }, { value: 'outline', label: 'Контур' }
+          { value: 'app', label: 'Обычный' }, { value: 'accent', label: 'Акцент' }
         ]} />
       </Group>
       <Group title="Мелочи">
